@@ -146,6 +146,8 @@ enum Watch {
     }
     try store.save()
     LibraryChanges.shared.publish()
+    // Bring in its videos straight away, not at the next scheduled run.
+    Task { await FeedFetcher.shared.refresh(only: [id]) }
   }
 
   /// Changes a channel's collection (an empty id takes it out of one) or whether it brings in Shorts.
@@ -160,15 +162,10 @@ enum Watch {
     LibraryChanges.shared.publish()
   }
 
-  /// Stops following. Videos already in the library stay.
+  /// Stops following. Videos you haven't looked at go; saved, started or archived ones stay.
   @MainActor
   static func unfollow(_ channel: Subscription) async throws {
-    let store = StashStore.shared
-    for subscription in store.subscriptions() where subscription.id == channel.id {
-      store.context.delete(subscription)
-    }
-    try store.save()
-    LibraryChanges.shared.publish()
+    try Feeds.unfollow(channel.id)
   }
 
   /// Remembers how far in you got: seconds in the anchor index, share watched as progress.

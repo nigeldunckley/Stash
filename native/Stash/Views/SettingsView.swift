@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
   @Environment(EditionModel.self) private var edition
@@ -14,6 +15,10 @@ struct SettingsView: View {
   @State private var hideShorts = true
   @State private var shortsLoaded = false
   @Environment(\.openURL) private var openURL
+  @State private var importingOPML = false
+  @State private var exportingOPML = false
+  @State private var opmlDocument = OPMLDocument(text: "")
+  @State private var opmlMessage: String?
 
   var body: some View {
     NavigationStack {
@@ -26,6 +31,25 @@ struct SettingsView: View {
             if let problem = StashStore.shared.syncProblem {
               SettingsRow("iCloud", divider: false) { value(problem) }
             }
+          }
+
+          SettingsGroup("Feeds", footer: opmlMessage ?? "Feeds are checked on this device: when Stash opens, every 15 minutes on the Mac, and in the background on iPhone and iPad.") {
+            SettingsRow("Import from another reader") {
+              Button("Import OPML…") { importingOPML = true }.buttonStyle(.text)
+            }
+            SettingsRow("Export your feeds", divider: false) {
+              Button("Export OPML…") {
+                opmlDocument = OPMLDocument(text: Feeds.exportOPML())
+                exportingOPML = true
+              }
+              .buttonStyle(.text)
+            }
+          }
+          .fileImporter(isPresented: $importingOPML, allowedContentTypes: OPMLDocument.readableContentTypes) { result in
+            importOPML(result)
+          }
+          .fileExporter(isPresented: $exportingOPML, document: opmlDocument, contentType: .opml, defaultFilename: "Stash feeds.opml") { result in
+            if case .failure = result { opmlMessage = "Couldn't export your feeds." }
           }
 
           YouTubeConnectionView()
@@ -149,6 +173,21 @@ struct SettingsView: View {
         guard let fields = try? await Personalization.fields() else { return }
         hideShorts = (fields["watch"] as? [String: Any])?["hideShorts"] as? Bool != false
         shortsLoaded = true
+      }
+    }
+  }
+
+  private func importOPML(_ result: Result<URL, Error>) {
+    guard case let .success(url) = result else { return }
+    let access = url.startAccessingSecurityScopedResource()
+    defer { if access { url.stopAccessingSecurityScopedResource() } }
+    guard let data = try? Data(contentsOf: url) else { opmlMessage = "Couldn't read that file."; return }
+    Task {
+      do {
+        let count = try await Feeds.importOPML(data)
+        opmlMessage = count == 0 ? "You already follow every feed in that file." : "Following \(count) new \(count == 1 ? "feed" : "feeds"). Their posts arrive in Feeds as they're fetched."
+      } catch {
+        opmlMessage = error.localizedDescription
       }
     }
   }
@@ -305,5 +344,26 @@ private extension View {
       .pickerStyle(.menu)
       .tint(Color.stInk2)
       .fixedSize()
+  }
+}
+
+extension UTType {
+  /// OPML subscription lists. Files without a declared type are read as XML.
+  static let opml = UTType(filenameExtension: "opml", conformingTo: .xml) ?? .xml
+}
+
+/// An OPML file for the exporter.
+struct OPMLDocument: FileDocument {
+  static let readableContentTypes: [UTType] = [.opml, .xml]
+  var text: String
+
+  init(text: String) { self.text = text }
+
+  init(configuration: ReadConfiguration) throws {
+    text = configuration.file.regularFileContents.map { String(decoding: $0, as: UTF8.self) } ?? ""
+  }
+
+  func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+    FileWrapper(regularFileWithContents: Data(text.utf8))
   }
 }

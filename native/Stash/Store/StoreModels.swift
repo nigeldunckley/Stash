@@ -102,6 +102,14 @@ final class StoredSubscription {
   var lastFetchedAt: Date?
   var etag: String?
   var lastModified: String?
+  /// The website the feed belongs to.
+  var siteURL: String?
+  /// Fetches that failed in a row; the next try waits longer each time.
+  var failureCount: Int = 0
+  /// When a failing feed may be tried again.
+  var nextAttemptAt: Date?
+  /// Why the last fetch failed, for Settings.
+  var lastError: String?
   /// ACTIVE, or UNSUBSCRIBED once unfollowed (kept so other devices see the change).
   var status: String = "ACTIVE"
   var createdAt: Date?

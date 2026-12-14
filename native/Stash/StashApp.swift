@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import BackgroundTasks
+#endif
 
 @main
 struct StashApp: App {
@@ -14,6 +17,8 @@ struct StashApp: App {
   /// Shared with the Mac sidebar, so ⌃⌘S and its strip button stay in step.
   @AppStorage("sidebarHidden") private var sidebarHidden = false
   #endif
+
+  @Environment(\.scenePhase) private var scenePhase
 
   init() {
     StashFonts.register()
@@ -40,7 +45,36 @@ struct StashApp: App {
         #if os(iOS)
         .preferredColorScheme(mobileAppearance == "system" ? nil : mobileAppearance == "light" ? .light : .dark)
         #endif
+        // Feeds are fetched on this device: at launch, on coming back to the app (if the last
+        // run was a while ago) and, on the Mac, every 15 minutes while it's open.
+        .task {
+          await FeedFetcher.shared.refreshIfStale()
+          #if DEBUG
+          await FeedSelfCheck.runIfAsked()
+          #endif
+        }
+        #if os(macOS)
+        .onReceive(Timer.publish(every: FeedSchedule.macInterval, on: .main, in: .common).autoconnect()) { _ in
+          Task { await FeedFetcher.shared.refresh() }
+        }
+        #endif
     }
+    .onChange(of: scenePhase) { _, phase in
+      switch phase {
+      case .active: Task { await FeedFetcher.shared.refreshIfStale() }
+      #if os(iOS)
+      case .background: FeedSchedule.requestBackgroundRefresh()
+      #endif
+      default: break
+      }
+    }
+    #if os(iOS)
+    // iOS wakes the app now and then (roughly every half hour, as it sees fit) to fetch.
+    .backgroundTask(.appRefresh(FeedSchedule.refreshTask)) {
+      FeedSchedule.requestBackgroundRefresh()
+      await FeedFetcher.shared.refresh()
+    }
+    #endif
     #if os(macOS)
     .defaultSize(width: 1240, height: 820)
     .windowToolbarStyle(.unified)

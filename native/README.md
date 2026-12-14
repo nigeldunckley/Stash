@@ -99,14 +99,62 @@ notarised and shared as a direct download. `Stash/PrivacyInfo.xcprivacy` is the 
 - **Facades** (`Stash/API`): `Library`, `Watch`, `Highlights`, `Personalization` and
   `ReaderBridge` keep the signatures the screens used with the server, now backed by the store.
 
+### Fetching feeds on this device
+
+Each device fetches the feeds and YouTube channels you follow itself (`Store/Feeds`). There's
+no server. What one device brings in reaches the others through iCloud, and an item's id is
+worked out from its link, so two devices fetching the same post write one item.
+
+- **Formats:** RSS 2.0 (and RSS 1.0), Atom and JSON Feed, including full-text
+  `content:encoded`, `media:thumbnail`/`media:content`/enclosure images, and YouTube channel
+  feeds. Relative links are made absolute. A feed's full text is stored with the post, so
+  full-text feeds open in the reader now. Posts from summary-only feeds open the "not
+  downloaded yet" page until Phase 3.
+- **When:**
+  - at launch;
+  - on coming back to the app, if the last run was over 10 minutes ago;
+  - on pull to refresh (or ⌘R) in Feeds, Home and Watch;
+  - straight after following a feed or channel;
+  - every 15 minutes while the Mac app is open;
+  - in the background on iPhone and iPad (`BGAppRefreshTask` `com.nigeldunckley.stash.feeds`,
+    asked for every 30 minutes; iOS decides when it actually runs).
+- **How:**
+  - only one run at a time across the app, with up to 6 feeds fetched at once;
+  - conditional GETs (`If-None-Match`/`If-Modified-Since`), and a 304 changes nothing;
+  - a permanent redirect (301/308) updates the feed's address, and its posts follow;
+  - a failing feed backs off: 15 minutes, doubling each time, up to a day;
+  - the User-Agent is `Stash/<version> (<platform>; feed reader)`.
+- **Your state is never overwritten:** a post already in the library only gets missing details
+  filled in. Whether it's been seen, read, saved or archived stays as it is.
+- **Shorts:** a channel set to leave Shorts out skips entries whose link is a `/shorts/`
+  address. Settings › Watch › Hide Shorts hides them everywhere.
+- **Following:** Feeds › More › Follow a feed… takes a feed address or a website's. For a site,
+  Stash reads the page's alternate links (RSS, Atom, JSON Feed), then tries the usual paths
+  (`/feed`, `/rss`, `/atom.xml`, `/index.xml`…). A `youtube.com/channel/UC…` link follows the
+  channel.
+- **Unfollowing** removes the feed and the posts you never looked at. Anything you saw, saved,
+  archived, highlighted or started reading stays.
+- **OPML:** Settings › Feeds imports (skipping feeds you already follow) and exports, grouped by
+  Watch collection.
+- **Limits:**
+  - the Mac only fetches while Stash is open;
+  - iOS background refresh is best-effort, and doesn't run when the app has been force-quit
+    or Low Power Mode is on;
+  - each feed brings in what it currently lists, so there's no backfill of older posts;
+  - feeds over 10 MB are skipped.
+- **Follow-up:** a Mac login-item helper that fetches while the app is closed, ready for
+  notifications in Phase 5.
+- **Debug check:** Debug builds can be run with
+  `STASH_FEED_CHECK_FOLLOW="<addresses>"` (and optionally `STASH_FEED_CHECK_UNFOLLOW`). The app
+  then follows the feeds, fetches twice and prints what it stored.
+
 ### Paused until later phases
 
-- Fetching feeds and channels (Phase 2): Feeds and Watch only show what's already stored.
 - Fetching saved articles (Phase 3): Save a Link stores the address, titled with the site, and
   the reader shows a short "not downloaded yet" page with a link to the original.
 - YouTube (Phase 4): importing subscriptions, searching for channels, looking up @handles,
   transcripts and the made-for-kids/embeddable checks. A `youtube.com/channel/UC…` link can
-  still be followed, since its feed address is known without asking YouTube.
+  still be followed, and its feed is fetched, since its address is known without asking YouTube.
 - The Edition's notifications (Phase 5), and Discover's suggestions (later). Discover says it's coming
   back soon.
 
