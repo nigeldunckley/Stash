@@ -90,6 +90,32 @@ enum ChromeHostRegression {
     try check(link("stash://save?url=https://example.com&archive=1") == nil, "no other parameters")
     try check(link("https://save?url=https://example.com") == nil, "only the stash scheme")
 
-    print("PASS: Chrome native messaging framing (split reads, truncation, bad JSON, 64 MiB / 1 MB limits), helper saves and stash://save links")
+    // The Mac's move to the team-prefixed group folder copies the library and waiting saves,
+    // keeps the old folder, never replaces a library already there, and runs once.
+    let fm = FileManager.default
+    let base = fm.temporaryDirectory.appending(path: "stash-group-\(UUID().uuidString)")
+    defer { try? fm.removeItem(at: base) }
+    let old = base.appending(path: "old"), new = base.appending(path: "new")
+    for folder in [old.appending(path: "PendingSaves"), old.appending(path: ".Stash_SUPPORT"), new.appending(path: "PendingSaves")] {
+      try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+    for (name, text) in [("Stash.store", "db"), ("Stash.store-wal", "wal"), ("Stash.store-shm", "shm"), ("PendingSaves/a.json", "a"), (".Stash_SUPPORT/blob", "b")] {
+      try Data(text.utf8).write(to: old.appending(path: name))
+    }
+    try Data("new".utf8).write(to: new.appending(path: "PendingSaves/b.json"))
+    func text(_ url: URL) -> String? { (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) } }
+    try check(AppGroup.copyMissing(from: old, to: new), "copy succeeds")
+    try check(text(new.appending(path: "Stash.store-wal")) == "wal" && text(new.appending(path: ".Stash_SUPPORT/blob")) == "b", "library and journal copied")
+    try check(text(new.appending(path: "PendingSaves/a.json")) == "a" && text(new.appending(path: "PendingSaves/b.json")) == "new", "waiting saves from both kept")
+    try check(fm.fileExists(atPath: old.appending(path: "Stash.store").path), "old folder left as a backup")
+    try Data("changed".utf8).write(to: old.appending(path: "Stash.store"))
+    try fm.removeItem(at: new.appending(path: AppGroup.movedMarker))
+    AppGroup.copyMissing(from: old, to: new)
+    try check(text(new.appending(path: "Stash.store")) == "db", "a library already there is never replaced")
+    try Data("again".utf8).write(to: old.appending(path: "later.txt"))
+    AppGroup.copyMissing(from: old, to: new)
+    try check(!fm.fileExists(atPath: new.appending(path: "later.txt").path), "runs once")
+
+    print("PASS: Chrome native messaging framing (split reads, truncation, bad JSON, 64 MiB / 1 MB limits), helper saves, stash://save links and the Mac group folder move")
   }
 }

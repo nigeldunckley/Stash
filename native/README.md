@@ -28,6 +28,15 @@ The app uses capabilities a free Personal Team can't sign: push notifications, a
 CloudKit's silent pushes need. They are declared in
 `Stash-iOS.entitlements` and `Stash-macOS.entitlements`.
 
+On the Mac the App Group is team-prefixed: `9SULDXJVCW.com.nigeldunckley.stash`. macOS 15 and later
+only let an app into a `group.` container that its provisioning profile names, and Xcode signs the
+Chrome helper and the extensions with the team's wildcard profile, which names none. A
+team-prefixed group needs no profile. So the Share and Safari extensions have Mac entitlements
+files of their own (`ShareExtension-macOS.entitlements`, `SafariExtension-macOS.entitlements`),
+and `AppGroup.identifier` picks the group for the platform. iOS keeps `group.com.nigeldunckley.stash`.
+The Mac app still has the old group too: the first time it opens it copies its library and any
+waiting saves from the old group folder into the new one, and leaves the old folder as a backup.
+
 1. In Xcode › Settings › Accounts, check the paid team is listed under your Apple ID.
 2. Select the **Stash** target › **Signing & Capabilities**, keep **Automatically manage signing**
    on, and choose the paid team (not "Personal Team"). Do this once with **My Mac** and once with
@@ -71,7 +80,7 @@ notarised and shared as a direct download. `Stash/PrivacyInfo.xcprivacy` is the 
 
 - **SwiftData store** (`StashStore`), mirrored to the CloudKit **private** database
   `iCloud.com.nigeldunckley.stash`. The file is `Library/Application Support/Stash.store` in the
-  App Group container `group.com.nigeldunckley.stash`; if macOS won't let the app write there it
+  App Group container (`group.com.nigeldunckley.stash` on iOS, `9SULDXJVCW.com.nigeldunckley.stash` on the Mac); if macOS won't let the app write there it
   uses the app's own Application Support folder instead, still synced. If CloudKit itself can't
   start (an unsigned build, no iCloud account) the library stays on the device, and
   Settings › Library says why. File paths are always explicit: SwiftData's default
@@ -234,7 +243,7 @@ Chrome and other Chromium-based browsers: Helium, Ardia, Chromium, Brave, Edge, 
 
 Publishing the extension privately on the Chrome Web Store (unlisted, or limited to testers) is optional later. It would install without Developer mode, and its id would then be the Web Store's, which `ChromeConnection.extensionID` would need to match.
 
-The helper needs the App Group in its signing profile, like the app and the other extensions. In Xcode, the ChromeHost target's Signing & Capabilities needs App Groups with `group.com.nigeldunckley.stash`. Without it, the helper can't write the save and the extension shows "Stash couldn't save this page". Chrome logs the reason from the helper's standard error.
+The helper writes into the Mac's team-prefixed App Group, `9SULDXJVCW.com.nigeldunckley.stash`, which needs no provisioning profile (see Signing above). If it can't, the helper can't write the save and the extension shows "Stash couldn't save this page". Chrome logs the reason from the helper's standard error.
 
 ### Paused until later phases
 

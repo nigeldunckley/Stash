@@ -34,8 +34,13 @@ final class StashStore {
   /// The store in the App Group container, shared with the extensions to come; nil if the
   /// container can't be reached (an unsigned build).
   private static func groupStoreURL() -> URL? {
-    guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else { return nil }
-    let folder = group.appending(path: "Library/Application Support", directoryHint: .isDirectory)
+    // AppGroup.supportFolder also brings the Mac's library over from the old group folder.
+    guard var folder = AppGroup.supportFolder else { return nil }
+    #if os(macOS)
+    if AppGroup.legacyStoreStillInUse, let old = AppGroup.supportFolder(for: AppGroup.legacyIdentifier) {
+      folder = old
+    }
+    #endif
     do {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     } catch {
