@@ -13,5 +13,10 @@ swiftc -swift-version 5 -parse-as-library \
   native/Stash/API/StashAPI.swift native/Tests/RequestJSONRegression.swift \
   -o "$stash_test_dir/request-json-regression"
 "$stash_test_dir/request-json-regression"
+swiftc -swift-version 5 -parse-as-library \
+  native/Stash/API/Models.swift native/Stash/Store/LibraryQuery.swift \
+  native/Tests/LibraryQueryRegression.swift \
+  -o "$stash_test_dir/library-query-regression"
+"$stash_test_dir/library-query-regression"
 node native/Tests/reader-bridge.cjs
 node native/Tests/player-captions.cjs
