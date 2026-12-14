@@ -39,7 +39,6 @@ enum PendingSaves {
     }
     // The record goes last, so the app never sees a save whose HTML is still being written.
     let encoder = JSONEncoder()
-    encoder.dateEncodingStrategy = .iso8601
     try encoder.encode(save).write(to: folder.appending(path: "\(save.id).json"), options: .atomic)
     return save
   }
@@ -49,7 +48,6 @@ enum PendingSaves {
     guard let folder = folder(in: root),
           let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
     let decoder = JSONDecoder()
-    decoder.dateDecodingStrategy = .iso8601
     return names.filter { $0.hasSuffix(".json") }
       .compactMap { try? decoder.decode(PendingSave.self, from: Data(contentsOf: folder.appending(path: $0))) }
       .sorted { $0.savedAt < $1.savedAt }

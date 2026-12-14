@@ -27,8 +27,6 @@ extension StoredItem {
     )
   }
 
-  /// Marks the item changed, so CloudKit's newest copy wins and `sort:updated` sees it.
-  func touch() { updatedAt = .now }
 }
 
 extension StoredSubscription {

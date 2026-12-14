@@ -54,6 +54,7 @@ struct StashApp: App {
           await FeedFetcher.shared.refreshIfStale()
           #if DEBUG
           await FeedSelfCheck.runIfAsked()
+          await ArticleSelfCheck.runIfAsked()
           #endif
         }
         #if os(macOS)

@@ -161,3 +161,8 @@ enum StoreSchema {
     StoredItem.self, StoredHighlight.self, StoredSubscription.self, StoredCollection.self, StoredSetting.self,
   ]
 }
+
+extension StoredItem {
+  /// Marks the item changed, so CloudKit's newest copy wins and `sort:updated` sees it.
+  func touch() { updatedAt = .now }
+}

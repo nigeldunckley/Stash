@@ -29,5 +29,12 @@ swiftc -swift-version 5 -parse-as-library \
   native/Tests/FeedParserRegression.swift \
   -o "$stash_test_dir/feed-parser-regression"
 "$stash_test_dir/feed-parser-regression"
+swiftc -swift-version 5 -parse-as-library \
+  native/Stash/Store/StoreModels.swift native/Stash/Store/Articles/ArticleStates.swift \
+  native/Stash/Store/Articles/ArticleMetadata.swift native/Stash/Store/Feeds/FeedParser.swift \
+  native/Stash/Store/Feeds/FeedDates.swift native/Shared/AppGroup.swift native/Shared/LinkValidation.swift \
+  native/Shared/PendingSaves.swift native/Shared/YouTubeLink.swift native/Tests/ArticleRegression.swift \
+  -o "$stash_test_dir/article-regression"
+"$stash_test_dir/article-regression"
 node native/Tests/reader-bridge.cjs
 node native/Tests/player-captions.cjs
