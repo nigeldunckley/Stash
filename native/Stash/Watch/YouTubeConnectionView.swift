@@ -127,7 +127,7 @@ struct YouTubeConnectionView: View {
         // One unit: look up YouTube's own channel.
         _ = try await YouTubeAPI.channels(["forHandle": "@YouTube"])
         message = "The key works. New videos are checked from now on."
-        await YouTubeVideoChecks.run()
+        await YouTubeVideoChecks.run(force: true)
         onChange()
       } catch {
         message = error.localizedDescription

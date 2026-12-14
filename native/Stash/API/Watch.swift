@@ -156,13 +156,22 @@ enum Watch {
   /// Remembers how far in you got: seconds in the anchor index, share watched as progress.
   @MainActor
   static func savePosition(_ id: String, seconds: Double, duration: Double) async throws {
+    guard keepsHistory(id) else { return }
     let percent = duration > 0 ? seconds / duration * 100 : 0
     try await Library.setProgress(id, percent: min(100, max(0, percent.rounded())), anchor: max(0, Int(seconds)))
   }
 
   @MainActor
   static func markWatched(_ id: String, _ watched: Bool = true) async throws {
+    guard keepsHistory(id) else { return }
     try await Library.setProgress(id, percent: watched ? 100 : 0, anchor: 0)
+  }
+
+  /// No watch history for a video made for kids. Checked against the store at each write, so a
+  /// video found to be made for kids while it plays stops being tracked straight away.
+  @MainActor
+  static func keepsHistory(_ id: String) -> Bool {
+    StashStore.shared.item(id)?.youtubeMadeForKids != true
   }
 
   /// Watch's settings kept in sync: the order of Saved videos, Hide Shorts.

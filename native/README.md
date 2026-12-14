@@ -256,9 +256,11 @@ did. Stash ships with no key. Channel feeds (new videos) never need one.
     `youtube.com/user/…` address, or from one of their videos (`channels.list`/`videos.list`,
     1 unit). A `/channel/UC…` link still works with no key.
   - new videos are checked (`YouTubeVideoChecks`, 1 unit per 50): made for kids (no watch
-    history is kept, and any progress is cleared), embeddable (if not, the player says so and
-    offers YouTube), still available, their length and whether they're Shorts. It runs after a feed
-    run brings in videos and after a video is saved.
+    history is kept: progress, watched and seen dates are cleared,
+    and later position saves are skipped), embeddable (if not, the player says so and
+    offers YouTube), still available, their length and whether they're Shorts. It runs after every feed
+    run (free when nothing is waiting) and after a video is saved; after a failure it waits
+    30 minutes, or 3 hours when the quota is used up.
   - Google allows 10,000 units a day per project, reset at midnight Pacific time.
 - **Importing your subscriptions** (Settings › YouTube, or the Watch channel list):
   - **Sign in to Google…** uses OAuth for native apps (PKCE, the read-only `youtube.readonly`
