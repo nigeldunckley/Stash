@@ -129,7 +129,7 @@ struct WatchView: View {
         }
         .pageBack([title])
       }
-      .refreshable { await reload() }
+      .refreshable { await FeedFetcher.shared.refresh(); await reload() }
       .task(id: query) { await list.load(query) }
       .task { await loadExtras() }
       // An iPad widened from Slide Over gets its shelves without a refresh.

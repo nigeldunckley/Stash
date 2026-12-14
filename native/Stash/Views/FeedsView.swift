@@ -9,6 +9,9 @@ struct FeedsView: View {
   @State private var sorting = false
   @State private var markTask: Task<Void, Never>?
   @State private var toaster = Toaster()
+  @State private var adding = false
+  @State private var newFeed = ""
+  @State private var following = false
   /// Cards (the usual rows) or the Wire.
   @AppStorage("feedsWire") private var wire = false
 
@@ -98,6 +101,12 @@ struct FeedsView: View {
         }
         Button("Mark all seen", systemImage: "checkmark") { markAllSeen() }
           .disabled(markTask != nil || list.visibleItems.isEmpty)
+        Divider()
+        Button("Follow a feed…", systemImage: "plus") { newFeed = ""; adding = true }
+          .disabled(following)
+        if let source {
+          Button("Unfollow \(source.name)", systemImage: "minus.circle", role: .destructive) { unfollow(source) }
+        }
       } label: { Label("More", systemImage: "ellipsis") }
       #if os(macOS)
       .buttonStyle(.text)
@@ -105,6 +114,18 @@ struct FeedsView: View {
       .help("Change the layout or act on this feed")
     }
     .toasts(toaster)
+    .alert("Follow a feed", isPresented: $adding) {
+      TextField("Website or feed address", text: $newFeed)
+        #if os(iOS)
+        .keyboardType(.URL)
+        .textInputAutocapitalization(.never)
+        #endif
+        .autocorrectionDisabled()
+      Button("Follow") { follow(newFeed) }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("Paste a website or its feed. Stash finds the feed and checks it for new posts.")
+    }
     .pageBack(["Feeds"], enabled: source != nil) { source = nil }
     .task { subscriptions = (try? await Library.subscriptions()) ?? subscriptions }
     .sortSheet(isPresented: $sorting, scope: scope) { Task { await list.reload(query) } }
@@ -113,6 +134,34 @@ struct FeedsView: View {
   private func name(for item: LibraryItem) -> String? {
     guard let value = item.subscription else { return nil }
     return subscriptions.first { $0.url == value || $0.name == value }?.name
+  }
+
+  private func follow(_ address: String) {
+    guard !address.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+    following = true
+    toaster.show("Looking for the feed…")
+    Task {
+      do {
+        let name = try await Feeds.follow(address)
+        toaster.show("Following \(name)")
+        subscriptions = (try? await Library.subscriptions()) ?? subscriptions
+        await list.reload(query)
+      } catch {
+        toaster.show((error as? StashError)?.localizedDescription ?? "Couldn't find a feed at that address.")
+      }
+      following = false
+    }
+  }
+
+  private func unfollow(_ target: Subscription) {
+    do {
+      try Feeds.unfollow(target.id)
+      source = nil
+      subscriptions.removeAll { $0.id == target.id }
+      toaster.show("Unfollowed \(target.name)")
+    } catch {
+      toaster.show("Couldn't unfollow \(target.name). Try again.")
+    }
   }
 
   private func markAllSeen() {

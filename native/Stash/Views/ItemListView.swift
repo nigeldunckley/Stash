@@ -559,6 +559,8 @@ struct ItemListView<Tools: View>: View {
 
   /// Refresh: shows anything waiting and reloads the list, keeping your place.
   private func refresh() async {
+    // Lists of feed posts fetch the feeds first.
+    if live { await FeedFetcher.shared.refresh() }
     list.showWaiting()
     await list.reload(query, preservingItems: true)
   }

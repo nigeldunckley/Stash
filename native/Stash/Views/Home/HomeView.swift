@@ -714,7 +714,7 @@ struct HomeView: View {
         }
       }
       .stashList()
-      .refreshable { await reload() }
+      .refreshable { await FeedFetcher.shared.refresh(); await reload() }
       .onScrollPhaseChange { _, phase in scrolling = phase != .idle }
       .onChange(of: scrollTopTick) {
         withAnimation(reduceMotion ? nil : StashMotion.change) { proxy.scrollTo(Self.topID, anchor: .top) }
@@ -781,7 +781,7 @@ struct HomeView: View {
         .frame(maxWidth: .infinity)
       }
       .scrollContentBackground(.hidden)
-      .refreshable { await reload() }
+      .refreshable { await FeedFetcher.shared.refresh(); await reload() }
       .onScrollGeometryChange(for: Bool.self) { Self.isAtTop($0) } action: { _, top in atTop = top }
       .onScrollPhaseChange { _, phase in scrolling = phase != .idle }
       .onChange(of: scrollTopTick) {
