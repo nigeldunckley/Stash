@@ -27,6 +27,12 @@
 	<array>
 		<string>audio</string>
 		<string>remote-notification</string>
+		<!-- Background app refresh fetches the feeds you follow. -->
+		<string>fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.nigeldunckley.stash.feeds</string>
 	</array>
 </dict>
 </plist>
