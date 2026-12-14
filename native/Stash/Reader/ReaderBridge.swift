@@ -10,7 +10,7 @@ enum ReaderBridge {
     switch action {
     case "createHighlight":
       let highlight = try makeHighlight(input, store: store)
-      store.save()
+      try store.save()
       return highlight.readerJSON
 
     case "mergeHighlight":
@@ -20,7 +20,7 @@ enum ReaderBridge {
         if let old = store.highlight(id) { store.context.delete(old) }
       }
       let highlight = try makeHighlight(input, store: store)
-      store.save()
+      try store.save()
       return highlight.readerJSON
 
     case "updateHighlight":
@@ -34,7 +34,7 @@ enum ReaderBridge {
       if let quote = input["quote"] as? String { highlight.quote = quote }
       highlight.updatedAt = .now
       highlight.item?.touch()
-      store.save()
+      try store.save()
       return id
 
     case "deleteHighlight":
@@ -42,7 +42,7 @@ enum ReaderBridge {
       if let highlight = store.highlight(id) {
         highlight.item?.touch()
         store.context.delete(highlight)
-        store.save()
+        try store.save()
       }
       return true
 
@@ -54,7 +54,7 @@ enum ReaderBridge {
       let top = number(input["readingProgressTopPercent"])
       let anchor = number(input["readingProgressAnchorIndex"]).map { Int($0) }
       applyProgress(item, percent: percent, top: top, anchor: anchor, force: input["force"] as? Bool == true)
-      store.save()
+      try store.save()
       return true
 
     // The reading trail: the parts of the article you've actually read, kept with it so the
@@ -68,7 +68,8 @@ enum ReaderBridge {
             let item = store.item(id) else { return false }
       item.readingTrail = trail
       item.touch()
-      store.save()
+      // Quiet: a failed save answers false and the reader tries again later.
+      do { try store.save() } catch { return false }
       return true
 
     default:

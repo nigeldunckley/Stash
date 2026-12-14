@@ -127,8 +127,16 @@ final class StashStore {
     }
   }
 
-  func save() {
-    do { try context.save() } catch { print("Stash store: save failed: \(error)") }
+  /// Saves pending changes. If that fails the changes are rolled back, so what's shown never
+  /// claims something was kept that wasn't, and the error goes to the caller to report.
+  func save() throws {
+    do {
+      try context.save()
+    } catch {
+      context.rollback()
+      print("Stash store: save failed: \(error)")
+      throw StashError.server("Stash couldn't save that change. Try again.")
+    }
   }
 
   // MARK: Lookups
@@ -182,15 +190,21 @@ final class StashStore {
     return try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
   }
 
-  func setSetting(_ key: String, _ value: Any?) {
-    let data = value.flatMap { JSONSerialization.isValidJSONObject([$0]) ? try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed]) : nil }
+  func setSetting(_ key: String, _ value: Any?) throws {
+    var data: Data?
+    if let value {
+      guard JSONSerialization.isValidJSONObject([value]) else {
+        throw StashError.server("Stash couldn't save that setting.")
+      }
+      data = try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed])
+    }
     if let record = settingRecord(key) {
       record.data = data
       record.updatedAt = .now
     } else {
       context.insert(StoredSetting(key: key, data: data))
     }
-    save()
+    try save()
   }
 
   /// Every setting, keyed, as the server's personalization `fields` were.

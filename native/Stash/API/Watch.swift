@@ -144,7 +144,7 @@ enum Watch {
       subscription.icon = channel.avatar
       store.context.insert(subscription)
     }
-    store.save()
+    try store.save()
     LibraryChanges.shared.publish()
   }
 
@@ -156,7 +156,7 @@ enum Watch {
     if let collectionId { subscription.collectionId = collectionId.isEmpty ? nil : collectionId }
     if let hideShortVideos { subscription.hideShortVideos = hideShortVideos }
     subscription.updatedAt = .now
-    store.save()
+    try store.save()
     LibraryChanges.shared.publish()
   }
 
@@ -167,7 +167,7 @@ enum Watch {
     for subscription in store.subscriptions() where subscription.id == channel.id {
       store.context.delete(subscription)
     }
-    store.save()
+    try store.save()
     LibraryChanges.shared.publish()
   }
 

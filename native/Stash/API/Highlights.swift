@@ -49,7 +49,7 @@ enum Highlights {
     guard let highlight = store.highlight(id) else { return }
     highlight.item?.touch()
     store.context.delete(highlight)
-    store.save()
+    try store.save()
     LibraryChanges.shared.publish()
   }
 }

@@ -24,7 +24,7 @@ extension Watch {
         collection.updatedAt = .now
       }
     }
-    store.save()
+    try store.save()
     LibraryChanges.shared.publish()
   }
 
@@ -42,7 +42,7 @@ extension Watch {
       id: UUID().uuidString.lowercased(), name: trimmed, color: color,
       sortOrder: (all.map(\.sortOrder).max() ?? -1) + 1)
     store.context.insert(collection)
-    store.save()
+    try store.save()
     LibraryChanges.shared.publish()
     return collection.watchCollection
   }
@@ -55,7 +55,7 @@ extension Watch {
     stored.name = trimmed.isEmpty ? collection.name : trimmed
     stored.color = color
     stored.updatedAt = .now
-    store.save()
+    try store.save()
     LibraryChanges.shared.publish()
   }
 
@@ -72,7 +72,7 @@ extension Watch {
       item.collectionId = nil
       item.touch()
     }
-    store.save()
+    try store.save()
     LibraryChanges.shared.publish()
   }
 }

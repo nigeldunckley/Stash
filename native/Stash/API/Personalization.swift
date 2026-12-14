@@ -13,7 +13,7 @@ enum Personalization {
   @discardableResult
   static func update(_ key: String, _ change: (Any?) -> Any) async throws -> [String: Any] {
     let store = StashStore.shared
-    store.setSetting(key, change(store.setting(key)))
+    try store.setSetting(key, change(store.setting(key)))
     return store.allSettings()
   }
 }
