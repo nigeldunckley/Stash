@@ -36,5 +36,8 @@ swiftc -swift-version 5 -parse-as-library \
   native/Shared/PendingSaves.swift native/Shared/YouTubeLink.swift native/Tests/ArticleRegression.swift \
   -o "$stash_test_dir/article-regression"
 "$stash_test_dir/article-regression"
+swiftc -swift-version 5 -parse-as-library native/ChromeHost/NativeMessaging.swift native/Shared/*.swift \
+  native/Tests/ChromeHostRegression.swift -o "$stash_test_dir/chrome-host-regression"
+"$stash_test_dir/chrome-host-regression"
 node native/Tests/reader-bridge.cjs
 node native/Tests/player-captions.cjs

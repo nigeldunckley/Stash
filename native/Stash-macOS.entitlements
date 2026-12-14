@@ -31,6 +31,9 @@
 	<array>
 		<string>CloudKit</string>
 	</array>
+	<!-- Remembers Chrome's NativeMessagingHosts folder once you've chosen it (Settings › Chrome). -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
 	<!-- Settings follow you between iPhone, iPad and Mac. -->
 	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
 	<string>$(TeamIdentifierPrefix)com.nigeldunckley.stash</string>

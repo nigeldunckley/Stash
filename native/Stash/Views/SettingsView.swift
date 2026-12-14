@@ -19,6 +19,10 @@ struct SettingsView: View {
   @State private var exportingOPML = false
   @State private var opmlDocument = OPMLDocument(text: "")
   @State private var opmlMessage: String?
+  #if os(macOS)
+  @State private var chromeConnected = ChromeConnection.isConnected
+  @State private var chromeMessage: String?
+  #endif
 
   var body: some View {
     NavigationStack {
@@ -51,6 +55,32 @@ struct SettingsView: View {
           .fileExporter(isPresented: $exportingOPML, document: opmlDocument, contentType: .opml, defaultFilename: "Stash feeds.opml") { result in
             if case .failure = result { opmlMessage = "Couldn't export your feeds." }
           }
+
+          #if os(macOS)
+          SettingsGroup(
+            "Chrome",
+            footer: chromeMessage ?? "Add the Stash extension to Chrome (see the README), then connect it here once. Until then, it saves the address only."
+          ) {
+            SettingsRow("Save pages from Chrome", divider: false) {
+              HStack(spacing: 12) {
+                if chromeConnected {
+                  value("Connected")
+                  Button("Disconnect") {
+                    ChromeConnection.disconnect()
+                    chromeConnected = false
+                    chromeMessage = "Chrome is disconnected."
+                  }
+                  .buttonStyle(.text)
+                }
+                Button(chromeConnected ? "Reconnect…" : "Connect Chrome…") {
+                  chromeMessage = ChromeConnection.connect()
+                  chromeConnected = ChromeConnection.isConnected
+                }
+                .buttonStyle(.text)
+              }
+            }
+          }
+          #endif
 
           YouTubeConnectionView()
 

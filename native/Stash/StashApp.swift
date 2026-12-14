@@ -51,12 +51,22 @@ struct StashApp: App {
           // Saved links (including ones the extensions left) are filled in on this device.
           ArticleQueue.shared.listenForExtensions()
           ArticleQueue.shared.run()
+          #if os(macOS)
+          ChromeConnection.refresh()
+          #endif
           await FeedFetcher.shared.refreshIfStale()
           #if DEBUG
           await FeedSelfCheck.runIfAsked()
           await ArticleSelfCheck.runIfAsked()
           #endif
         }
+        // stash://save?url=… (Chrome's extension, when its helper isn't connected) saves the
+        // address. It's the only thing the scheme does.
+        .onOpenURL { link in
+          guard let address = SaveLink.address(from: link) else { return }
+          Task { _ = try? await Library.save(url: address) }
+        }
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         #if os(macOS)
         .onReceive(Timer.publish(every: FeedSchedule.macInterval, on: .main, in: .common).autoconnect()) { _ in
           Task { await FeedFetcher.shared.refresh() }
