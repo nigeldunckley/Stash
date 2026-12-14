@@ -157,7 +157,12 @@ struct WatchAddBox: View {
         state = channels.isEmpty ? .none("No channels called “\(value)”.") : .channels(channels)
       }
     } catch {
-      if !Task.isCancelled { state = .none("Couldn't reach YouTube. Try again in a moment.") }
+      guard !Task.isCancelled else { return }
+      if let error = error as? StashError, error.isPaused {
+        state = .none("\(error.localizedDescription) For now, paste a youtube.com/channel/… link.")
+      } else {
+        state = .none("Couldn't reach YouTube. Try again in a moment.")
+      }
     }
   }
 

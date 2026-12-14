@@ -10,85 +10,70 @@ extension Watch {
     "#4C7BF3", "#E5484D", "#F5A524", "#8E4EC6", "#30A46C", "#12A594", "#E54D8F", "#8B8D98",
   ]
 
-  /// Saves the order of the collections. Reads the latest list first, so a collection made
-  /// on another device meanwhile is kept, at the end.
+  /// Saves the order of the collections. A collection not in `ids` (made on another device
+  /// meanwhile) keeps its place after them.
+  @MainActor
   static func setCollectionOrder(_ ids: [String]) async throws {
-    try await Personalization.update("watch") { current in
-      var watch = current as? [String: Any] ?? [:]
-      let latest = watch["collections"] as? [String] ?? []
-      watch["collections"] = ids + latest.filter { !ids.contains($0) }
-      return watch
+    let store = StashStore.shared
+    let all = store.collections()
+    let rest = all.filter { !ids.contains($0.id) }
+    for collection in all {
+      let order = ids.firstIndex(of: collection.id) ?? (ids.count + (rest.firstIndex { $0 === collection } ?? 0))
+      if collection.sortOrder != order {
+        collection.sortOrder = order
+        collection.updatedAt = .now
+      }
     }
+    store.save()
+    LibraryChanges.shared.publish()
   }
 
-  /// Makes a collection, reusing a label with the same name rather than duplicating it.
+  /// Makes a collection, reusing one with the same name rather than duplicating it.
+  @MainActor
   static func createCollection(name: String, color: String) async throws -> WatchCollection {
     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-    let labels = try await StashAPI.shared.graphQLJSON("""
-      query GetLabels { labels { ... on LabelsSuccess { labels { id name color } } ... on LabelsError { errorCodes } } }
-      """, variables: [:])
-    let all = ((labels["labels"] as? [String: Any])?["labels"] as? [[String: Any]]) ?? []
-    var label = all.first { ($0["name"] as? String)?.lowercased() == trimmed.lowercased() }
-    if label == nil {
-      let data = try await StashAPI.shared.graphQLJSON("""
-        mutation CreateLabel($input: CreateLabelInput!) {
-          createLabel(input: $input) {
-            ... on CreateLabelSuccess { label { id name color } }
-            ... on CreateLabelError { errorCodes }
-          }
-        }
-        """, variables: ["input": ["name": trimmed, "color": color, "description": "Watch collection"]])
-      let result = data["createLabel"] as? [String: Any]
-      if let code = (result?["errorCodes"] as? [String])?.first { throw StashError.server(code) }
-      label = result?["label"] as? [String: Any]
+    guard !trimmed.isEmpty else { throw StashError.server("Give the collection a name.") }
+    let store = StashStore.shared
+    let all = store.collections()
+    if let existing = all.first(where: { $0.name.lowercased() == trimmed.lowercased() }) {
+      return existing.watchCollection
     }
-    guard let label, let id = label["id"] as? String else { throw StashError.server("NO_LABEL") }
-    try await Personalization.update("watch") { current in
-      var watch = current as? [String: Any] ?? [:]
-      let ids = watch["collections"] as? [String] ?? []
-      watch["collections"] = ids.contains(id) ? ids : ids + [id]
-      return watch
-    }
-    return WatchCollection(id: id, name: label["name"] as? String ?? trimmed, color: label["color"] as? String ?? color)
+    let collection = StoredCollection(
+      id: UUID().uuidString.lowercased(), name: trimmed, color: color,
+      sortOrder: (all.map(\.sortOrder).max() ?? -1) + 1)
+    store.context.insert(collection)
+    store.save()
+    LibraryChanges.shared.publish()
+    return collection.watchCollection
   }
 
+  @MainActor
   static func updateCollection(_ collection: WatchCollection, name: String, color: String) async throws {
+    let store = StashStore.shared
+    guard let stored = store.collection(collection.id) else { throw StashError.server("Couldn't find that collection.") }
     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-    let data = try await StashAPI.shared.graphQLJSON("""
-      mutation UpdateLabel($input: UpdateLabelInput!) {
-        updateLabel(input: $input) {
-          ... on UpdateLabelSuccess { label { id } }
-          ... on UpdateLabelError { errorCodes }
-        }
-      }
-      """, variables: ["input": [
-        "labelId": collection.id, "name": trimmed.isEmpty ? collection.name : trimmed,
-        "color": color, "description": "Watch collection",
-      ]])
-    if let code = ((data["updateLabel"] as? [String: Any])?["errorCodes"] as? [String])?.first {
-      throw StashError.server(code)
-    }
+    stored.name = trimmed.isEmpty ? collection.name : trimmed
+    stored.color = color
+    stored.updatedAt = .now
+    store.save()
+    LibraryChanges.shared.publish()
   }
 
-  /// Deleting the label also takes it off its channels and videos. The label goes first, so
-  /// if that fails the collection is still listed.
+  /// Deleting a collection also takes it off its channels and videos.
+  @MainActor
   static func deleteCollection(_ collection: WatchCollection) async throws {
-    let data = try await StashAPI.shared.graphQLJSON("""
-      mutation DeleteLabel($id: ID!) {
-        deleteLabel(id: $id) {
-          ... on DeleteLabelSuccess { label { id } }
-          ... on DeleteLabelError { errorCodes }
-        }
-      }
-      """, variables: ["id": collection.id])
-    if let code = ((data["deleteLabel"] as? [String: Any])?["errorCodes"] as? [String])?.first {
-      throw StashError.server(code)
+    let store = StashStore.shared
+    for stored in store.collections() where stored.id == collection.id { store.context.delete(stored) }
+    for subscription in store.subscriptions() where subscription.collectionId == collection.id {
+      subscription.collectionId = nil
+      subscription.updatedAt = .now
     }
-    try await Personalization.update("watch") { current in
-      var watch = current as? [String: Any] ?? [:]
-      watch["collections"] = (watch["collections"] as? [String] ?? []).filter { $0 != collection.id }
-      return watch
+    for item in store.items() where item.collectionId == collection.id {
+      item.collectionId = nil
+      item.touch()
     }
+    store.save()
+    LibraryChanges.shared.publish()
   }
 }
 

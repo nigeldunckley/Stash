@@ -76,144 +76,29 @@ struct FeedSuggestion: Decodable, Identifiable, Hashable {
   }
 }
 
+/// Feed suggestions were built each night on the server from what you read. They come back
+/// once suggestions can be worked out on the device; until then Discover says so.
 enum Discover {
-  private static let fields = """
-    id siteUrl feedUrl kind title description icon author postsPerWeek lastPostAt score
-    reasons { kind guide guideName count title }
-    latest { title url image summary publishedAt minutes }
-    status subscriptionId trialEndsAt
-    """
-
   struct Suggestions {
     var suggestions: [FeedSuggestion]
     var enabled: Bool
     var builtAt: Date?
   }
 
-  private struct SuggestionsData: Decodable {
-    let feedSuggestions: Result
-    struct Result: Decodable {
-      let suggestions: [FeedSuggestion]?
-      let builtAt: Date?
-      let enabled: Bool?
-      let errorCodes: [String]?
-    }
-  }
+  static let paused = StashError.paused("Feed suggestions")
 
-  private static func fetch(_ status: String, first: Int) async throws -> Suggestions {
-    let gql = """
-      query FeedSuggestions($statuses: [FeedSuggestionStatus!], $first: Int) {
-        feedSuggestions(statuses: $statuses, first: $first) {
-          ... on FeedSuggestionsSuccess { suggestions { \(fields) } builtAt enabled }
-          ... on FeedSuggestionsError { errorCodes }
-        }
-      }
-      """
-    let data: SuggestionsData = try await StashAPI.shared.graphQL(gql, variables: ["statuses": [status], "first": first])
-    if let code = data.feedSuggestions.errorCodes?.first { throw StashError.server(code) }
-    return Suggestions(
-      suggestions: data.feedSuggestions.suggestions ?? [],
-      enabled: data.feedSuggestions.enabled ?? true,
-      builtAt: data.feedSuggestions.builtAt
-    )
-  }
-
-  /// New suggestions, plus the ones you're trying or have followed, each asked for on its own
-  /// so a long history never crowds out what's new (as the web app does).
-  static func suggestions() async throws -> Suggestions {
-    async let new = fetch("NEW", first: 40)
-    async let trials = fetch("TRIAL", first: 20)
-    async let following = fetch("FOLLOWING", first: 12)
-    var result = try await new
-    result.suggestions += try await trials.suggestions + following.suggestions
-    return result
-  }
+  static func suggestions() async throws -> Suggestions { throw paused }
 
   /// How many new suggestions are waiting, for the sidebar's "11 new".
-  static func newCount() async throws -> Int {
-    let new = try await fetch("NEW", first: 40)
-    return new.enabled ? new.suggestions.count : 0
-  }
+  static func newCount() async throws -> Int { 0 }
 
-  static func dismissed() async throws -> [FeedSuggestion] {
-    try await fetch("DISMISSED", first: 100).suggestions
-  }
+  static func dismissed() async throws -> [FeedSuggestion] { [] }
 
-  // MARK: Actions
-
-  private static func update(_ id: String, _ action: String, subscriptionId: String? = nil) async throws {
-    var input: [String: Any] = ["id": id, "action": action]
-    if let subscriptionId { input["subscriptionId"] = subscriptionId }
-    let data = try await StashAPI.shared.graphQLJSON("""
-      mutation UpdateFeedSuggestion($input: UpdateFeedSuggestionInput!) {
-        updateFeedSuggestion(input: $input) {
-          ... on UpdateFeedSuggestionSuccess { suggestion { id status } }
-          ... on UpdateFeedSuggestionError { errorCodes }
-        }
-      }
-      """, variables: ["input": input])
-    let result = data["updateFeedSuggestion"] as? [String: Any]
-    if let code = (result?["errorCodes"] as? [String])?.first { throw StashError.server(code) }
-  }
-
-  /// Subscribes to the feed, then records what you did so the next night's suggestions learn from it.
-  private static func subscribe(_ suggestion: FeedSuggestion, action: String) async throws {
-    guard let feedURL = suggestion.feedUrl else { throw StashError.server("This one has no feed to follow.") }
-    let data = try await StashAPI.shared.graphQLJSON("""
-      mutation Subscribe($input: SubscribeInput!) {
-        subscribe(input: $input) {
-          ... on SubscribeSuccess { subscriptions { id } }
-          ... on SubscribeError { errorCodes }
-        }
-      }
-      """, variables: ["input": ["url": feedURL, "subscriptionType": "RSS"]])
-    let result = data["subscribe"] as? [String: Any]
-    let id = (result?["subscriptions"] as? [[String: Any]])?.first?["id"] as? String
-    let codes = result?["errorCodes"] as? [String] ?? []
-    if id == nil && !codes.contains("ALREADY_SUBSCRIBED") {
-      throw StashError.server("Couldn't follow \(suggestion.title).")
-    }
-    try await update(suggestion.id, action, subscriptionId: id)
-  }
-
-  private static func unsubscribe(_ suggestion: FeedSuggestion) async throws {
-    guard let id = suggestion.subscriptionId else { return }
-    _ = try await StashAPI.shared.graphQLJSON("""
-      mutation Unsubscribe($name: String!, $subscriptionId: ID!) {
-        unsubscribe(name: $name, subscriptionId: $subscriptionId) {
-          ... on UnsubscribeSuccess { subscription { id } }
-          ... on UnsubscribeError { errorCodes }
-        }
-      }
-      """, variables: ["name": suggestion.title, "subscriptionId": id])
-  }
-
-  static func follow(_ suggestion: FeedSuggestion) async throws {
-    if suggestion.status == "TRIAL" {
-      try await update(suggestion.id, "KEEP")
-    } else {
-      try await subscribe(suggestion, action: "FOLLOW")
-    }
-  }
-
-  static func tryForAWeek(_ suggestion: FeedSuggestion) async throws {
-    try await subscribe(suggestion, action: "TRY")
-  }
-
-  /// Ends a trial and unsubscribes.
-  static func drop(_ suggestion: FeedSuggestion) async throws {
-    try await unsubscribe(suggestion)
-    try await update(suggestion.id, "DROP")
-  }
-
-  /// Never suggested again (until restored).
-  static func dismiss(_ suggestion: FeedSuggestion) async throws {
-    try await update(suggestion.id, "DISMISS")
-  }
-
-  static func restore(_ suggestion: FeedSuggestion) async throws {
-    try await update(suggestion.id, "RESTORE")
-  }
+  static func follow(_ suggestion: FeedSuggestion) async throws { throw paused }
+  static func tryForAWeek(_ suggestion: FeedSuggestion) async throws { throw paused }
+  static func drop(_ suggestion: FeedSuggestion) async throws { throw paused }
+  static func dismiss(_ suggestion: FeedSuggestion) async throws { throw paused }
+  static func restore(_ suggestion: FeedSuggestion) async throws { throw paused }
 }
 
 extension Discover {
@@ -243,17 +128,5 @@ extension Discover {
       .sorted { ($0.trialEndsAt ?? .now) < ($1.trialEndsAt ?? .now) }
   }
 
-  /// Turning suggestions off forgets them on the server; turning them on starts the first look.
-  static func setEnabled(_ enabled: Bool) async throws {
-    let data = try await StashAPI.shared.graphQLJSON("""
-      mutation SetFeedSuggestionsEnabled($enabled: Boolean!) {
-        setFeedSuggestionsEnabled(enabled: $enabled) {
-          ... on SetFeedSuggestionsEnabledSuccess { enabled }
-          ... on SetFeedSuggestionsEnabledError { errorCodes }
-        }
-      }
-      """, variables: ["enabled": enabled])
-    let result = data["setFeedSuggestionsEnabled"] as? [String: Any]
-    if let code = (result?["errorCodes"] as? [String])?.first { throw StashError.server(code) }
-  }
+  static func setEnabled(_ enabled: Bool) async throws { throw paused }
 }

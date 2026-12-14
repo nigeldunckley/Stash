@@ -103,30 +103,25 @@ final class PlayerController: NSObject {
     duration = Watch.duration(next) ?? 0
     isPlaying = false
     Task {
-      do {
-        struct Flags: Decodable { let youtubeAvailable: Bool; let youtubeEmbeddable: Bool; let youtubeMadeForKids: Bool }
-        let flags: Flags = try await StashAPI.shared.youtube("video/\(videoID)")
-        guard request == playbackRequest else { return }
-        guard flags.youtubeAvailable && flags.youtubeEmbeddable else {
-          playbackError = "This video can’t play here. Open it on YouTube."
-          return
-        }
-        trackingAllowed = !flags.youtubeMadeForKids
-        let start = trackingAllowed ? Watch.startTime(next).rounded(.down) : 0
-        time = start
-        savedTime = start
-        rate = trackingAllowed ? Self.rate(for: next) : 1
-        if trackingAllowed { try? await Library.markSeen([next.id]) }
-        guard request == playbackRequest else { return }
-        playbackAuthorized = true
-        if pageLoaded {
-          command("loadVideoById", [["videoId": videoID, "startSeconds": start]])
-        } else {
-          webView.loadHTMLString(Self.page(videoID: videoID, start: Int(start)), baseURL: StashConfig.server)
-        }
-      } catch {
-        guard request == playbackRequest else { return }
-        playbackError = "Couldn’t check this video. Try again or open it on YouTube."
+      // The server used to check these with YouTube first. Until the device does, a video
+      // is assumed playable; the player itself reports one that can't be embedded.
+      guard request == playbackRequest else { return }
+      guard next.youtubeAvailable != false && next.youtubeEmbeddable != false else {
+        playbackError = "This video can’t play here. Open it on YouTube."
+        return
+      }
+      trackingAllowed = next.youtubeMadeForKids != true
+      let start = trackingAllowed ? Watch.startTime(next).rounded(.down) : 0
+      time = start
+      savedTime = start
+      rate = trackingAllowed ? Self.rate(for: next) : 1
+      if trackingAllowed { try? await Library.markSeen([next.id]) }
+      guard request == playbackRequest else { return }
+      playbackAuthorized = true
+      if pageLoaded {
+        command("loadVideoById", [["videoId": videoID, "startSeconds": start]])
+      } else {
+        webView.loadHTMLString(Self.page(videoID: videoID, start: Int(start)), baseURL: StashConfig.server)
       }
     }
   }

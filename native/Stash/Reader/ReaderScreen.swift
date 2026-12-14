@@ -398,8 +398,7 @@ struct ReaderScreen: View {
     let reader = self.reader ?? ReaderController()
     self.reader = reader
     do {
-      if session.viewer == nil { await session.loadViewer() }
-      guard let viewer = session.viewer else { throw StashError.server("Couldn't reach Stash.") }
+      let viewer = session.viewer
       let item = current
       async let nextUp = Self.nextUp(after: item)
       let content = try await Library.article(username: viewer.profile.username, slug: item.slug)
@@ -412,7 +411,7 @@ struct ReaderScreen: View {
         settings: .init(fontSize: effectiveSize, fontFamily: fontFamily, width: lineWidth),
         colophon: colophon(for: item)
       )
-      await reader.load(html: html, token: StashAPI.shared.token)
+      await reader.load(html: html)
     } catch {
       // A load that was cancelled (the screen changed, or a newer load took over) isn't a
       // failure, and an article that's already showing doesn't need an error over it.

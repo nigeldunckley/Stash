@@ -74,25 +74,14 @@ final class ReaderController: NSObject {
     #endif
   }
 
-  /// Loads the page with the server as its address, so the reader's fonts and
-  /// its own requests reach Stash, signed in with the app's token.
-  func load(html: String, token: String?) async {
+  /// Loads the page. Everything it needs is in the page itself; the reader's saves come back
+  /// through the bridge to the local store.
+  func load(html: String) async {
     reset()
     let generation = loadGeneration
     self.html = html
     navigationError = nil
     actionError = nil
-    if let token, let host = StashConfig.server.host(),
-       let cookie = HTTPCookie(properties: [
-         .domain: host,
-         .path: "/",
-         .name: "auth",
-         .value: token,
-         .secure: "TRUE",
-         .expires: Date().addingTimeInterval(86_400),
-       ]) {
-      await webView.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
-    }
     guard generation == loadGeneration, !Task.isCancelled else { return }
     webView.loadHTMLString(html, baseURL: StashConfig.server)
   }

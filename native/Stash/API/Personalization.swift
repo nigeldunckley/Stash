@@ -1,36 +1,19 @@
 import Foundation
 
-/// Settings the web app keeps with your account (Watch's collections, The Edition's issues),
-/// so the Mac, iPhone and web all see the same ones.
+/// Settings that follow you between devices (Watch's order and Hide Shorts, The Edition's
+/// issues), each a JSON value under a key, kept in the local store and synced through iCloud.
 enum Personalization {
+  @MainActor
   static func fields() async throws -> [String: Any] {
-    let data = try await StashAPI.shared.graphQLJSON("""
-      query PersonalizationFields {
-        getUserPersonalization {
-          ... on GetUserPersonalizationSuccess { userPersonalization { fields } }
-          ... on GetUserPersonalizationError { errorCodes }
-        }
-      }
-      """, variables: [:])
-    let result = data["getUserPersonalization"] as? [String: Any]
-    return (result?["userPersonalization"] as? [String: Any])?["fields"] as? [String: Any] ?? [:]
+    StashStore.shared.allSettings()
   }
 
-  /// Changes one entry. Reads the latest copy first so everything else kept there is left as it is.
+  /// Changes one entry, leaving everything else kept there as it is.
+  @MainActor
   @discardableResult
   static func update(_ key: String, _ change: (Any?) -> Any) async throws -> [String: Any] {
-    var fields = try await fields()
-    fields[key] = change(fields[key])
-    let data = try await StashAPI.shared.graphQLJSON("""
-      mutation SetPersonalizationFields($input: SetUserPersonalizationInput!) {
-        setUserPersonalization(input: $input) {
-          ... on SetUserPersonalizationSuccess { updatedUserPersonalization { fields } }
-          ... on SetUserPersonalizationError { errorCodes }
-        }
-      }
-      """, variables: ["input": ["fields": fields]])
-    let result = data["setUserPersonalization"] as? [String: Any]
-    if let code = (result?["errorCodes"] as? [String])?.first { throw StashError.server(code) }
-    return fields
+    let store = StashStore.shared
+    store.setSetting(key, change(store.setting(key)))
+    return store.allSettings()
   }
 }

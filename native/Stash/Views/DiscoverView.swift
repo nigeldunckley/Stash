@@ -3,6 +3,7 @@ import SwiftUI
 /// Discover: feeds Stash suggests from what you read, the ones you're trying, and channels.
 struct DiscoverView: View {
   @State private var result: Discover.Suggestions?
+  @State private var paused = false
   @State private var error: String?
   /// Suggestions you've acted on stay where they are, ticked, until you leave.
   @State private var acted: [String: String] = [:]
@@ -37,8 +38,12 @@ struct DiscoverView: View {
             }
           } else if result == nil {
             if let error {
-              EmptyBox(title: "Couldn't load", message: error, systemImage: "wifi.exclamationmark", boxed: false) {
-                Button("Try again") { Task { await load() } }
+              if paused {
+                EmptyBox(title: "Coming back soon", message: "\(error) Stash will suggest feeds from what you read once it can do that on this device.", systemImage: "sparkles", boxed: false)
+              } else {
+                EmptyBox(title: "Couldn't load", message: error, systemImage: "wifi.exclamationmark", boxed: false) {
+                  Button("Try again") { Task { await load() } }
+                }
               }
             } else {
               SkeletonCards()
@@ -112,6 +117,7 @@ struct DiscoverView: View {
       result = try await Discover.suggestions()
       error = nil
     } catch {
+      paused = (error as? StashError)?.isPaused == true
       self.error = error.localizedDescription
     }
   }
