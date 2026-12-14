@@ -26,6 +26,7 @@ function sendToStash(save) {
   return new Promise((resolve) => {
     chrome.runtime.sendNativeMessage(HOST, { type: "save", ...save }, (reply) => {
       if (chrome.runtime.lastError || !reply) {
+        console.warn("Stash helper unavailable:", chrome.runtime.lastError ? chrome.runtime.lastError.message : "no reply");
         resolve({ saved: false, noHost: true, error: chrome.runtime.lastError && chrome.runtime.lastError.message });
       } else {
         resolve(reply);
