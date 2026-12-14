@@ -48,6 +48,9 @@ struct StashApp: App {
         // Feeds are fetched on this device: at launch, on coming back to the app (if the last
         // run was a while ago) and, on the Mac, every 15 minutes while it's open.
         .task {
+          // Saved links (including ones the extensions left) are filled in on this device.
+          ArticleQueue.shared.listenForExtensions()
+          ArticleQueue.shared.run()
           await FeedFetcher.shared.refreshIfStale()
           #if DEBUG
           await FeedSelfCheck.runIfAsked()
@@ -61,7 +64,9 @@ struct StashApp: App {
     }
     .onChange(of: scenePhase) { _, phase in
       switch phase {
-      case .active: Task { await FeedFetcher.shared.refreshIfStale() }
+      case .active:
+        ArticleQueue.shared.run()
+        Task { await FeedFetcher.shared.refreshIfStale() }
       #if os(iOS)
       case .background: FeedSchedule.requestBackgroundRefresh()
       #endif

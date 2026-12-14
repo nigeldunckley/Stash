@@ -6,7 +6,7 @@ extension StoredItem {
   var libraryItem: LibraryItem {
     LibraryItem(
       id: id, title: title, slug: slug.isEmpty ? id : slug, url: url, folder: folder,
-      pageType: kind == "video" ? "VIDEO" : "ARTICLE", contentReader: "WEB", author: author,
+      pageType: kind == "video" ? "VIDEO" : kind == "pdf" ? "FILE" : "ARTICLE", contentReader: "WEB", author: author,
       image: image, headerImage: headerImage, description: summary, siteName: siteName,
       siteIcon: siteIcon, subscription: subscriptionKey, originalArticleUrl: originalURL ?? url,
       state: state, createdAt: createdAt, savedAt: savedAt, publishedAt: publishedAt, readAt: readAt,

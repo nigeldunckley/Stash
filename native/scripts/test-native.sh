@@ -5,7 +5,7 @@ stash_test_dir=$(mktemp -d)
 trap 'rm -rf "$stash_test_dir"' EXIT
 swiftc -swift-version 5 -parse-as-library \
   native/Stash/API/Models.swift native/Stash/API/ItemList.swift \
-  native/Stash/API/LibraryChanges.swift native/Stash/API/LinkCapture.swift native/Stash/API/YouTubeLink.swift \
+  native/Stash/API/LibraryChanges.swift native/Stash/API/LinkCapture.swift native/Shared/LinkValidation.swift native/Shared/YouTubeLink.swift \
   native/Stash/API/QueueOrder.swift native/Tests/NativeRegression.swift \
   -o "$stash_test_dir/native-regression"
 "$stash_test_dir/native-regression"
@@ -19,7 +19,7 @@ swiftc -swift-version 5 -parse-as-library \
   -o "$stash_test_dir/library-query-regression"
 "$stash_test_dir/library-query-regression"
 swiftc -swift-version 5 -parse-as-library \
-  native/Stash/Store/StableID.swift native/Stash/API/YouTubeLink.swift \
+  native/Stash/Store/StableID.swift native/Shared/YouTubeLink.swift \
   native/Tests/StableIDRegression.swift \
   -o "$stash_test_dir/stable-id-regression"
 "$stash_test_dir/stable-id-regression"
