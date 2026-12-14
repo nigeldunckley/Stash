@@ -124,7 +124,7 @@ struct SidebarPanel: View {
         .foregroundStyle(Color.stAccentText)
         .frame(width: 26, height: 26)
         .background(Color.stAccent.opacity(colorScheme == .dark ? 0.14 : 0.10), in: Circle())
-      Text(session.viewer?.name ?? "")
+      Text(session.viewer.name)
         .font(.ui(13))
         .foregroundStyle(Color.stInk)
         .lineLimit(1)
@@ -147,7 +147,7 @@ struct SidebarPanel: View {
   }
 
   private var initial: String {
-    String((session.viewer?.name ?? "S").prefix(1)).uppercased()
+    String(session.viewer.name.prefix(1)).uppercased()
   }
 
   private func row<Trailing: View>(_ title: String, _ symbol: String, _ target: AppSection, @ViewBuilder trailing: @escaping () -> Trailing) -> some View {

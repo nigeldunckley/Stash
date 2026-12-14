@@ -17,6 +17,15 @@ struct StashApp: App {
 
   init() {
     StashFonts.register()
+    #if DEBUG
+    if AppPreview.enabled {
+      StashStore.inMemory = true
+      StashStore.seed = AppPreview.seed
+    }
+    #endif
+    // Changes from other devices refresh open lists, as local changes do.
+    StashStore.onRemoteChange = { LibraryChanges.shared.publish() }
+    _ = StashStore.shared
   }
 
   var body: some Scene {
@@ -89,18 +98,9 @@ struct StashApp: App {
   #endif
 }
 
+/// The library opens straight away: there's no account to sign in to.
 struct RootView: View {
-  @Environment(Session.self) private var session
-
   var body: some View {
-    Group {
-      if session.isSignedIn {
-        MainView()
-          .task { await session.loadViewer() }
-      } else {
-        SignInView()
-      }
-    }
-    .animation(.default, value: session.isSignedIn)
+    MainView()
   }
 }
