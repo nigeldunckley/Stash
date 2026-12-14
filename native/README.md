@@ -18,11 +18,22 @@ The first time on iPhone:
 - Turn on **Developer Mode**: Settings › Privacy & Security › Developer Mode, then restart the phone.
 - After installing, open Settings › General › VPN & Device Management, tap your Apple ID and tap **Trust**.
 
-## Free Apple account limits
+## Signing with the paid developer account
 
-- On iPhone the app stops opening after 7 days. Plug the phone in and press Run again to renew it.
-- No TestFlight or App Store, and at most 3 free-account apps on the phone at once.
-- These go away once the paid developer account is set up: choose the new team under Signing and run again.
+The app uses capabilities a free Personal Team can't sign: push notifications, an App Group
+(`group.com.nigeldunckley.stash`), a shared Keychain group, Associated Domains for
+`stash.nigeldunckley.com`, and iCloud key-value storage. They are declared in
+`Stash-iOS.entitlements` and `Stash-macOS.entitlements`.
+
+1. In Xcode › Settings › Accounts, check the paid team is listed under your Apple ID.
+2. Select the **Stash** target › **Signing & Capabilities**, keep **Automatically manage signing**
+   on, and choose the paid team (not "Personal Team"). Do this once with **My Mac** and once with
+   your iPhone selected, so Xcode registers the App ID, App Group and profiles for both.
+3. Run. The first run on each device asks you to sign in to Stash again, because the Keychain
+   belongs to the team and the team has changed.
+
+iPhone and iPad builds go out through TestFlight; the Mac app is exported with Developer ID,
+notarised and shared as a direct download. `Stash/PrivacyInfo.xcprivacy` is the privacy manifest.
 
 ## What's in it
 

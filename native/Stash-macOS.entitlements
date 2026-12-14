@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists/1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Push notifications for The Edition and new videos. Xcode switches this to production when it exports with Developer ID. -->
+	<key>com.apple.developer.aps-environment</key>
+	<string>development</string>
+	<!-- Shared container for the share extension, Safari extension and widgets. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.nigeldunckley.stash</string>
+	</array>
+	<!-- Lets the extensions read the sign-in token. The first group is where new items are saved. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.nigeldunckley.stash.shared</string>
+		<string>$(AppIdentifierPrefix)com.nigeldunckley.stash</string>
+	</array>
+	<!-- Stash links open in the app; passwords and passkeys for the site fill in the app. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:stash.nigeldunckley.com</string>
+		<string>webcredentials:stash.nigeldunckley.com</string>
+	</array>
+	<!-- Settings follow you between iPhone, iPad and Mac. -->
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)com.nigeldunckley.stash</string>
+</dict>
+</plist>

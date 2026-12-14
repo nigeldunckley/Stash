@@ -2,6 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists/1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Stash only uses HTTPS, which is exempt, so TestFlight and notarisation don't ask about encryption. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<!-- Lets animations run at 120fps on iPhones with ProMotion (Mac and iPad do already). -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
