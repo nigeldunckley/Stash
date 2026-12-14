@@ -23,5 +23,11 @@ swiftc -swift-version 5 -parse-as-library \
   native/Tests/StableIDRegression.swift \
   -o "$stash_test_dir/stable-id-regression"
 "$stash_test_dir/stable-id-regression"
+swiftc -swift-version 5 -parse-as-library \
+  native/Stash/Store/Feeds/FeedDates.swift native/Stash/Store/Feeds/FeedParser.swift \
+  native/Stash/Store/Feeds/FeedDiscovery.swift native/Stash/Store/Feeds/OPML.swift \
+  native/Tests/FeedParserRegression.swift \
+  -o "$stash_test_dir/feed-parser-regression"
+"$stash_test_dir/feed-parser-regression"
 node native/Tests/reader-bridge.cjs
 node native/Tests/player-captions.cjs
