@@ -25,6 +25,7 @@ enum ChromeConnection {
     Browser(name: "Chrome Beta", folder: "Google/Chrome Beta"),
     Browser(name: "Chrome Canary", folder: "Google/Chrome Canary"),
     Browser(name: "Helium", folder: "net.imput.helium"),
+    Browser(name: "Ardia", folder: "com.ardia.browser/Chromium"),
     Browser(name: "Chromium", folder: "Chromium"),
     Browser(name: "Brave", folder: "BraveSoftware/Brave-Browser"),
     Browser(name: "Edge", folder: "Microsoft Edge"),

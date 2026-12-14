@@ -207,7 +207,7 @@ Saving a link stores it as PROCESSING. This device then fills it in (`Store/Arti
 ### Chrome extension (Mac)
 
 `ChromeExtension/` is a Manifest V3 extension in plain JavaScript, with no build step. It works in
-Chrome and other Chromium-based browsers: Helium, Chromium, Brave, Edge, Vivaldi and Arc.
+Chrome and other Chromium-based browsers: Helium, Ardia, Chromium, Brave, Edge, Vivaldi and Arc.
 
 - **What it does:**
   - The toolbar button saves the page you're on, with its HTML, so Stash reads the page as you saw it (signed in, past a paywall).
