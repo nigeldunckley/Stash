@@ -5,9 +5,11 @@
 	<!-- Push notifications for The Edition and new videos. Xcode switches this to production when it exports with Developer ID. -->
 	<key>com.apple.developer.aps-environment</key>
 	<string>development</string>
-	<!-- Shared container for the share extension, Safari extension and widgets. -->
+	<!-- Shared container for the share extension, Safari extension and Chrome helper. On the Mac it is
+	     team-prefixed (see AppGroup.swift); the old group stays so the app can copy its library over. -->
 	<key>com.apple.security.application-groups</key>
 	<array>
+		<string>$(TeamIdentifierPrefix)com.nigeldunckley.stash</string>
 		<string>group.com.nigeldunckley.stash</string>
 	</array>
 	<!-- Shared Keychain for the app and its extensions. The first group is where new items are saved. -->
