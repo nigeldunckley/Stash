@@ -45,6 +45,36 @@ final class StashStore {
     return folder.appending(path: "Stash.store")
   }
 
+  /// A library kept in the app's own folder (while the App Group wasn't available) moves into
+  /// the group container once, before either is opened. Nothing moves if the group already
+  /// has a library; the old files then stay where they are.
+  private static func moveIntoGroup(_ group: URL) {
+    let manager = FileManager.default
+    let local = localStoreURL()
+    guard local != group, manager.fileExists(atPath: local.path),
+          !manager.fileExists(atPath: group.path) else { return }
+    let folder = local.deletingLastPathComponent()
+    let name = local.lastPathComponent
+    // The database, its journal files, and the folder SwiftData keeps external storage in.
+    let parts = [name, name + "-wal", name + "-shm", "." + local.deletingPathExtension().lastPathComponent + "_SUPPORT"]
+    var moved: [(URL, URL)] = []
+    for part in parts {
+      let from = folder.appending(path: part)
+      guard manager.fileExists(atPath: from.path) else { continue }
+      let to = group.deletingLastPathComponent().appending(path: part)
+      do {
+        try manager.moveItem(at: from, to: to)
+        moved.append((from, to))
+      } catch {
+        // Put back anything already moved, so the library stays whole in one place.
+        print("Stash store: couldn't move \(part) into the App Group: \(error)")
+        for (from, to) in moved.reversed() { try? manager.moveItem(at: to, to: from) }
+        return
+      }
+    }
+    print("Stash store: moved the library into the App Group container")
+  }
+
   /// The app's own Application Support folder, used when the App Group isn't available.
   private static func localStoreURL() -> URL {
     let base = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
@@ -72,7 +102,9 @@ final class StashStore {
     // The App Group copy first, so extensions can share it; if macOS won't let the app write
     // there, the app's own folder, still synced with iCloud. Only if CloudKit itself can't
     // start does the library stay on this device.
-    let places = [Self.groupStoreURL(), Self.localStoreURL()].compactMap { $0 }
+    let group = Self.groupStoreURL()
+    if let group { Self.moveIntoGroup(group) }
+    let places = [group, Self.localStoreURL()].compactMap { $0 }
     var opened: ModelContainer?
     var failure: Error?
     for url in places where opened == nil {
