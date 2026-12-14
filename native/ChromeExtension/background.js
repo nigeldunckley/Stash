@@ -37,13 +37,16 @@ function sendToStash(save) {
 // Without the helper connected, Stash's own link saves the address (no page HTML). Chrome asks
 // once whether to open Stash; the page you're on stays where it is.
 async function saveThroughApp(tabId, url) {
+  // Chrome's "Open Stash?" prompt can still be cancelled, so this isn't a confirmed save.
   await chrome.tabs.update(tabId, { url: "stash://save?url=" + encodeURIComponent(url) });
-  return { saved: true, viaApp: true };
+  return { saved: false, opening: true };
 }
 
-async function show(tabId, text, ok) {
+// state: "saved" (the helper confirmed it), "opening" (handed to Stash, not confirmed) or "error".
+async function show(tabId, text, state) {
+  const ok = state === "saved";
   await chrome.action.setBadgeBackgroundColor({ tabId, color: ok ? "#FF4F00" : "#71717A" });
-  await chrome.action.setBadgeText({ tabId, text: ok ? "✓" : "!" });
+  await chrome.action.setBadgeText({ tabId, text: ok ? "✓" : state === "opening" ? "…" : "!" });
   await chrome.action.setTitle({ tabId, title: text });
   setTimeout(() => {
     chrome.action.setBadgeText({ tabId, text: "" });
@@ -52,8 +55,9 @@ async function show(tabId, text, ok) {
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
-      args: [text, ok],
-      func: (text, ok) => {
+      args: [text, state],
+      func: (text, state) => {
+        const ok = state === "saved";
         document.getElementById("__stash_saved")?.remove();
         const box = document.createElement("div");
         box.id = "__stash_saved";
@@ -63,7 +67,7 @@ async function show(tabId, text, ok) {
           position: "fixed", top: "16px", right: "16px", zIndex: "2147483647", maxWidth: "320px",
           padding: "10px 14px", borderRadius: "10px", background: "#09090B", color: "#FAFAFA",
           font: "500 14px -apple-system, system-ui, sans-serif", boxShadow: "0 6px 24px rgba(0,0,0,.25)",
-          borderLeft: "4px solid " + (ok ? "#FF4F00" : "#A1A1AA"),
+          borderLeft: "4px solid " + (ok ? "#FF4F00" : state === "opening" ? "#52525B" : "#A1A1AA"),
         });
         document.documentElement.appendChild(box);
         setTimeout(() => box.remove(), ok ? 2200 : 6000);
@@ -84,17 +88,18 @@ function isVideo(url) {
 
 async function save(tabId, save) {
   if (!/^https?:/.test(save.url || "")) {
-    await show(tabId, "Stash saves web pages only.", false);
+    await show(tabId, "Stash saves web pages only.", "error");
     return;
   }
   if ((save.html || "").length > MAX_HTML) save.html = "";
   let reply = await sendToStash(save);
   if (!reply.saved && reply.noHost) reply = await saveThroughApp(tabId, save.url);
   if (reply.saved) {
-    const where = reply.video ?? isVideo(save.url) ? "Saved to Stash › Watch" : "Saved to Stash";
-    await show(tabId, reply.viaApp ? where + " (address only: connect Chrome in Stash's Settings to save pages as you see them)" : where, true);
+    await show(tabId, reply.video ?? isVideo(save.url) ? "Saved to Stash › Watch" : "Saved to Stash", "saved");
+  } else if (reply.opening) {
+    await show(tabId, "Opening Stash to save this link (address only: connect Chrome in Stash's Settings to save pages as you see them)", "opening");
   } else {
-    await show(tabId, reply.error || "Stash couldn't save this page.", false);
+    await show(tabId, reply.error || "Stash couldn't save this page.", "error");
   }
 }
 
