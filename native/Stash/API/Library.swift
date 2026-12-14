@@ -121,7 +121,7 @@ enum Library {
       item.seenAt = now
       item.touch()
     }
-    StashStore.shared.save()
+    try StashStore.shared.save()
     LibraryChanges.shared.publish()
   }
 
@@ -147,7 +147,8 @@ enum Library {
   @MainActor
   @discardableResult
   static func save(url: String) async throws -> String {
-    let address = try LinkValidation.url(url).absoluteString
+    // A video is kept under its one canonical address, whichever link it was saved from.
+    let address = YouTubeLink.canonical(try LinkValidation.url(url).absoluteString)
     let store = StashStore.shared
     let id = StableID.item(url: address)
     if let existing = store.item(id) {
@@ -172,7 +173,7 @@ enum Library {
       }
       store.context.insert(item)
     }
-    store.save()
+    try store.save()
     LibraryChanges.shared.publish()
     return address
   }
@@ -185,7 +186,7 @@ enum Library {
     }
     apply(item)
     item.touch()
-    StashStore.shared.save()
+    try StashStore.shared.save()
     LibraryChanges.shared.publish()
   }
 }

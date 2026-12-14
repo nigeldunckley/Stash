@@ -4,8 +4,15 @@ import Foundation
 /// Ids that every device works out the same way, so saving the same link (or following the
 /// same feed) on the Mac and the iPhone writes the same record rather than two.
 enum StableID {
-  /// An item's id: SHA-256 of its normalised address, in hex.
-  static func item(url: String) -> String { hash("item:" + normalise(url)) }
+  /// An item's id: SHA-256 of its normalised address, in hex. Every link to one YouTube video
+  /// (youtu.be, m.youtube.com, embed, Shorts, with or without a timestamp) gives the same id.
+  static func item(url: String) -> String {
+    if let link = URL(string: url.trimmingCharacters(in: .whitespacesAndNewlines)),
+       let video = YouTubeLink.videoID(link) {
+      return hash("item:https://www.youtube.com/watch?v=" + video)
+    }
+    return hash("item:" + normalise(url))
+  }
 
   /// A subscription's id: SHA-256 of its normalised feed address.
   static func subscription(feedURL: String) -> String { hash("feed:" + normalise(feedURL)) }
