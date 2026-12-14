@@ -97,7 +97,7 @@ async function save(tabId, save) {
   if (reply.saved) {
     await show(tabId, reply.video ?? isVideo(save.url) ? "Saved to Stash › Watch" : "Saved to Stash", "saved");
   } else if (reply.opening) {
-    await show(tabId, "Opening Stash to save this link (address only: connect Chrome in Stash's Settings to save pages as you see them)", "opening");
+    await show(tabId, "Opening Stash to save this link (address only: connect this browser in Stash's Settings › Browsers to save pages as you see them)", "opening");
   } else {
     await show(tabId, reply.error || "Stash couldn't save this page.", "error");
   }
