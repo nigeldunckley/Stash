@@ -20,7 +20,7 @@ struct SettingsView: View {
   @State private var opmlDocument = OPMLDocument(text: "")
   @State private var opmlMessage: String?
   #if os(macOS)
-  @State private var chromeConnected = ChromeConnection.isConnected
+  @State private var browserConnections = ChromeConnection.connections
   @State private var chromeMessage: String?
   #endif
 
@@ -58,26 +58,32 @@ struct SettingsView: View {
 
           #if os(macOS)
           SettingsGroup(
-            "Chrome",
-            footer: chromeMessage ?? "Add the Stash extension to Chrome (see the README), then connect it here once. Until then, it saves the address only."
+            "Browsers",
+            footer: chromeMessage ?? "Add the Stash extension to Chrome, Helium or another Chromium-based browser (see the README), then connect that browser here once. Until then, it saves the address only."
           ) {
-            SettingsRow("Save pages from Chrome", divider: false) {
-              HStack(spacing: 12) {
-                if chromeConnected {
+            ForEach(browserConnections) { connection in
+              SettingsRow(connection.name) {
+                HStack(spacing: 12) {
                   value("Connected")
                   Button("Disconnect") {
-                    ChromeConnection.disconnect()
-                    chromeConnected = false
-                    chromeMessage = "Chrome is disconnected."
+                    ChromeConnection.disconnect(connection)
+                    browserConnections = ChromeConnection.connections
+                    chromeMessage = "\(connection.name) is disconnected."
                   }
                   .buttonStyle(.text)
                 }
-                Button(chromeConnected ? "Reconnect…" : "Connect Chrome…") {
-                  chromeMessage = ChromeConnection.connect()
-                  chromeConnected = ChromeConnection.isConnected
-                }
-                .buttonStyle(.text)
               }
+            }
+            SettingsRow(browserConnections.isEmpty ? "Save pages from your browser" : "Another browser", divider: false) {
+              Menu("Connect…") {
+                ForEach(ChromeConnection.unconnectedBrowsers) { browser in
+                  Button(browser.name) { connectBrowser(browser) }
+                }
+                Divider()
+                Button("Other browser…") { connectBrowser(nil) }
+              }
+              .menuStyle(.borderlessButton)
+              .fixedSize()
             }
           }
           #endif
@@ -206,6 +212,13 @@ struct SettingsView: View {
       }
     }
   }
+
+  #if os(macOS)
+  private func connectBrowser(_ browser: ChromeConnection.Browser?) {
+    chromeMessage = ChromeConnection.connect(browser)
+    browserConnections = ChromeConnection.connections
+  }
+  #endif
 
   private func importOPML(_ result: Result<URL, Error>) {
     guard case let .success(url) = result else { return }

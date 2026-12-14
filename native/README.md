@@ -206,7 +206,8 @@ Saving a link stores it as PROCESSING. This device then fills it in (`Store/Arti
 
 ### Chrome extension (Mac)
 
-`ChromeExtension/` is a Manifest V3 extension in plain JavaScript, with no build step.
+`ChromeExtension/` is a Manifest V3 extension in plain JavaScript, with no build step. It works in
+Chrome and other Chromium-based browsers: Helium, Ardia, Chromium, Brave, Edge, Vivaldi and Arc.
 
 - **What it does:**
   - The toolbar button saves the page you're on, with its HTML, so Stash reads the page as you saw it (signed in, past a paywall).
@@ -221,14 +222,15 @@ Saving a link stores it as PROCESSING. This device then fills it in (`Store/Arti
 
 **Setting it up:**
 
-1. In Chrome, open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and choose `native/ChromeExtension`.
-   - The `key` in its manifest gives it a fixed id (`agejkapccngncekihpcdhpcfkgkinooo`), which the helper allows.
+1. In the browser, open its extensions page (`chrome://extensions`; Helium and the others accept the same address), turn on Developer mode, click **Load unpacked** and choose `native/ChromeExtension`.
+   - The `key` in its manifest gives it a fixed id (`agejkapccngncekihpcdhpcfkgkinooo`) in every Chromium browser, which the helper allows.
    - Pin it from the puzzle-piece menu so the button is in the toolbar.
-2. In Stash, open Settings › Chrome › **Connect Chrome…**. Stash then knows where to tell Chrome its helper is.
-   - Choose `~/Library/Application Support/Google/Chrome/NativeMessagingHosts`, or the Chrome folder itself, and Stash makes the folder inside it.
-   - Stash is sandboxed, so it asks once. It remembers the folder and keeps the file (`com.nigeldunckley.stash.json`) pointing at the copy of Stash you last opened.
-   - That means a Debug build from Xcode points it at its own copy. Open the copy you want Chrome to use last.
-3. Click the Stash button on any page.
+2. In Stash, open Settings › Browsers › **Connect…** and pick the browser (or **Other browser…**). Stash then knows where to tell that browser its helper is.
+   - The folder panel opens at the browser's folder in `~/Library/Application Support` (for example `Google/Chrome` or `net.imput.helium`). Click **Connect** there, and Stash makes `NativeMessagingHosts` inside it. Choosing the `NativeMessagingHosts` folder itself also works.
+   - Stash is sandboxed, so it asks once per browser. It remembers each folder and keeps the file (`com.nigeldunckley.stash.json`) in each pointing at the copy of Stash you last opened.
+   - That means a Debug build from Xcode points them at its own copy. Open the copy you want the browsers to use last.
+   - Connect each browser you use; Disconnect removes the file from that browser's folder.
+3. Restart the browser if it was open, then click the Stash button on any page.
 
 Publishing the extension privately on the Chrome Web Store (unlisted, or limited to testers) is optional later. It would install without Developer mode, and its id would then be the Web Store's, which `ChromeConnection.extensionID` would need to match.
 
