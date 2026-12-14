@@ -148,7 +148,7 @@ struct WatchAddBox: View {
       } else if Self.looksLikeYouTube(value) {
         let channel = try await Watch.lookupChannel(value)
         if Task.isCancelled { return }
-        state = channel.map { .channels([$0]) } ?? .none("No YouTube channel at that address.")
+        state = channel.map { .channels([$0]) } ?? .none("No YouTube channel at that address. Try the channel's @handle.")
       } else if link {
         state = .none("Paste a YouTube video or channel link.")
       } else {
@@ -158,8 +158,8 @@ struct WatchAddBox: View {
       }
     } catch {
       guard !Task.isCancelled else { return }
-      if let error = error as? StashError, error.isPaused {
-        state = .none("\(error.localizedDescription) For now, paste a youtube.com/channel/… link.")
+      if let error = error as? YouTubeFailure {
+        state = .none(error.localizedDescription)
       } else {
         state = .none("Couldn't reach YouTube. Try again in a moment.")
       }

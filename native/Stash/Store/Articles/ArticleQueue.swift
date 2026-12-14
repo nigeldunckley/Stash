@@ -112,6 +112,7 @@ final class ArticleQueue {
       guard let item = StashStore.shared.item(id) else { return }
       ArticleStates.fillVideo(item, with: details)
       try? StashStore.shared.save()
+      Task { await YouTubeVideoChecks.run() }
       return
     }
     do {

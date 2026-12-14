@@ -39,5 +39,11 @@ swiftc -swift-version 5 -parse-as-library \
 swiftc -swift-version 5 -parse-as-library native/ChromeHost/NativeMessaging.swift native/Shared/*.swift \
   native/Tests/ChromeHostRegression.swift -o "$stash_test_dir/chrome-host-regression"
 "$stash_test_dir/chrome-host-regression"
+swiftc -swift-version 5 -parse-as-library \
+  native/Stash/Store/YouTube/YouTubeChannel.swift native/Stash/Store/YouTube/YouTubeResources.swift \
+  native/Stash/Store/YouTube/GoogleSignIn.swift native/Stash/Store/Feeds/YouTubeTakeout.swift \
+  native/Shared/YouTubeLink.swift native/Tests/YouTubeRegression.swift \
+  -o "$stash_test_dir/youtube-regression"
+"$stash_test_dir/youtube-regression"
 node native/Tests/reader-bridge.cjs
 node native/Tests/player-captions.cjs

@@ -8,23 +8,6 @@ struct WatchCollection: Identifiable, Hashable {
   let color: String
 }
 
-struct TranscriptLine: Decodable, Hashable {
-  let start: Double
-  let duration: Double
-  let text: String
-}
-
-/// A channel found on YouTube by name, to follow.
-struct ChannelMatch: Decodable, Identifiable, Hashable {
-  let channelId: String
-  let feedUrl: String
-  let title: String
-  let handle: String?
-  let avatar: String?
-  let subscribers: String?
-  var id: String { channelId }
-}
-
 struct Chapter: Hashable {
   let start: Double
   let title: String
@@ -98,36 +81,38 @@ enum Watch {
     }
   }
 
-  /// The channel behind a link. A /channel/UC… link (or a channel's feed link) is worked out
-  /// on the device; @handles and video links need YouTube's pages, which arrive with the
-  /// on-device YouTube support. Nil if the link isn't a channel.
-  static func lookupChannel(_ url: String) async throws -> ChannelMatch? {
-    let text = url.contains("://") ? url : "https://" + url
-    guard let link = URL(string: text) else { return nil }
-    if let id = channelID(link) {
+  /// The channel behind a typed value: a channel or video link, an @handle or a youtube.com/user
+  /// address. A /channel/UC… link (or a channel's feed link) is worked out on the device when
+  /// there's no API key; everything else asks YouTube. Nil if it isn't a channel.
+  static func lookupChannel(_ value: String) async throws -> ChannelMatch? {
+    guard let reference = YouTubeChannel.reference(value) else { return nil }
+    if case let .id(id) = reference, !YouTubeAPI.hasKey {
       return ChannelMatch(
-        channelId: id, feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=\(id)",
-        title: "YouTube channel \(id.suffix(6))", handle: nil, avatar: nil, subscribers: nil)
+        channelId: id, feedUrl: YouTubeChannel.feedURL(id), title: "YouTube channel \(id.suffix(6))",
+        handle: nil, avatar: nil, subscribers: nil)
     }
-    if YouTubeLink.videoID(link) != nil { return nil }
-    throw StashError.paused("Finding a channel from its @handle")
+    return try await YouTubeAPI.channel(reference)
   }
 
   /// "UC…" from youtube.com/channel/UC… or a feed's ?channel_id=UC….
-  static func channelID(_ url: URL) -> String? {
-    guard url.host()?.lowercased().hasSuffix("youtube.com") == true else { return nil }
-    if let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-      .first(where: { $0.name == "channel_id" })?.value, id.hasPrefix("UC") {
-      return id
-    }
-    let parts = url.path().split(separator: "/")
-    if parts.count >= 2, parts[0] == "channel", parts[1].hasPrefix("UC") { return String(parts[1]) }
-    return nil
+  static func channelID(_ url: URL) -> String? { YouTubeChannel.channelID(url) }
+
+  /// Channels on YouTube whose name matches, best first.
+  static func searchChannels(_ query: String) async throws -> [ChannelMatch] {
+    try await YouTubeAPI.searchChannels(query)
   }
 
-  /// Searching YouTube by name needs YouTube's search, which isn't on the device yet.
-  static func searchChannels(_ query: String) async throws -> [ChannelMatch] {
-    throw StashError.paused("Searching YouTube for channels")
+  /// Follows every channel you subscribe to on YouTube that isn't followed already. Following
+  /// here never changes YouTube. Answers how many were added.
+  @MainActor
+  static func importSubscriptions(token: String) async throws -> Int {
+    let subscriptions = try await YouTubeAPI.subscriptions(token: token)
+    return try Feeds.followAll(subscriptions.compactMap { (subscription) -> Feeds.FeedToFollow? in
+      guard let id = subscription.snippet.resourceId.channelId, YouTubeChannel.isChannelID(id) else { return nil }
+      return Feeds.FeedToFollow(
+        youTubeChannel: id, title: subscription.snippet.title,
+        icon: YouTubeResources.thumbnail(subscription.snippet.thumbnails))
+    })
   }
 
   /// Follows a channel's feed. Following the same feed twice (or on two devices) makes one
@@ -178,11 +163,6 @@ enum Watch {
   @MainActor
   static func markWatched(_ id: String, _ watched: Bool = true) async throws {
     try await Library.setProgress(id, percent: watched ? 100 : 0, anchor: 0)
-  }
-
-  /// Transcripts come from YouTube's caption tracks, fetched on the device in a later version.
-  static func transcript(_ videoID: String) async throws -> [TranscriptLine] {
-    throw StashError.paused("Transcripts")
   }
 
   /// Watch's settings kept in sync: the order of Saved videos, Hide Shorts.

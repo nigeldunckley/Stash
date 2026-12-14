@@ -9,8 +9,8 @@ enum Feeds {
   static func follow(_ input: String) async throws -> String {
     let url = try LinkValidation.url(input)
     // A YouTube channel link follows the channel's own feed.
-    if let channel = Watch.channelID(url) {
-      let feed = "https://www.youtube.com/feeds/videos.xml?channel_id=\(channel)"
+    if let channel = YouTubeChannel.channelID(url) {
+      let feed = YouTubeChannel.feedURL(channel)
       return try await add(feedURL: feed, name: "YouTube channel \(channel.suffix(6))", siteURL: url.absoluteString, icon: nil)
     }
     let found = try await find(url)
@@ -98,11 +98,29 @@ enum Feeds {
   static func importOPML(_ data: Data) async throws -> Int {
     let outlines: [OPML.Outline]
     do { outlines = try OPML.parse(data) } catch { throw StashError.server("That file isn't an OPML subscription list.") }
+    return try followAll(outlines.map { FeedToFollow(title: $0.title, feedURL: $0.feedURL, siteURL: $0.siteURL) })
+  }
+
+  /// Follows every channel in a Google Takeout subscriptions.csv that isn't followed already.
+  /// Answers how many were added.
+  @MainActor
+  static func importYouTubeTakeout(_ data: Data) async throws -> Int {
+    let channels: [YouTubeTakeout.Channel]
+    do { channels = try YouTubeTakeout.parse(data) } catch {
+      throw StashError.server("That file isn't a YouTube subscriptions list. In Google Takeout it's YouTube and YouTube Music › subscriptions › subscriptions.csv.")
+    }
+    return try followAll(channels.map { FeedToFollow(youTubeChannel: $0.id, title: $0.title) })
+  }
+
+  /// Follows each feed not followed already (a stopped one starts again), then fetches the new
+  /// ones straight away. Answers how many were added.
+  @MainActor
+  static func followAll(_ feeds: [FeedToFollow]) throws -> Int {
     let store = StashStore.shared
     let followed = Set(store.subscriptions().filter { $0.status == "ACTIVE" }.compactMap(\.url).map { StableID.subscription(feedURL: $0) })
     var added: Set<String> = []
-    for outline in outlines {
-      guard let url = try? LinkValidation.url(outline.feedURL) else { continue }
+    for feed in feeds {
+      guard let url = try? LinkValidation.url(feed.feedURL) else { continue }
       let id = StableID.subscription(feedURL: url.absoluteString)
       guard !followed.contains(id), !added.contains(id) else { continue }
       if let existing = store.subscription(id) {
@@ -110,8 +128,9 @@ enum Feeds {
         existing.nextAttemptAt = nil
         existing.updatedAt = .now
       } else {
-        let subscription = StoredSubscription(id: id, name: outline.title, url: url.absoluteString)
-        subscription.siteURL = outline.siteURL
+        let subscription = StoredSubscription(id: id, name: feed.title, url: url.absoluteString)
+        subscription.siteURL = feed.siteURL
+        subscription.icon = feed.icon
         store.context.insert(subscription)
       }
       added.insert(id)
@@ -120,6 +139,13 @@ enum Feeds {
     LibraryChanges.shared.publish()
     if !added.isEmpty { Task { await FeedFetcher.shared.refresh(only: added) } }
     return added.count
+  }
+
+  struct FeedToFollow {
+    var title: String
+    var feedURL: String
+    var siteURL: String?
+    var icon: String?
   }
 
   /// Every followed feed and channel as OPML, grouped by collection.
@@ -132,5 +158,11 @@ enum Feeds {
       .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
       .map { OPML.Outline(title: $0.name, feedURL: $0.url!, siteURL: $0.siteURL, folder: $0.collectionId.flatMap { collections[$0] }) }
     return OPML.write(outlines, title: "Stash subscriptions")
+  }
+}
+
+extension Feeds.FeedToFollow {
+  init(youTubeChannel id: String, title: String, icon: String? = nil) {
+    self.init(title: title, feedURL: YouTubeChannel.feedURL(id), siteURL: YouTubeChannel.pageURL(id), icon: icon)
   }
 }

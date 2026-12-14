@@ -68,7 +68,8 @@ notarised and shared as a direct download. `Stash/PrivacyInfo.xcprivacy` is the 
 - **Watch** keeps the player, position and current queue when moving between the full player,
   mini player, floating window and Picture in Picture. Up next can be reordered for the current
   session. It advances through the queue once and stops at the end. Failed position saves
-  remain queued for retry. Transcript, chapters and speed per channel remain available.
+  remain queued for retry. Chapters and speed per channel remain available; captions are in
+  the YouTube player.
 - Articles, highlights, reading and watching positions, subscriptions, collections and settings
   are kept in the local store and synced by iCloud. Changes (here or from another device)
   refresh other library views without resetting navigation.
@@ -245,11 +246,45 @@ Publishing the extension privately on the Chrome Web Store (unlisted, or limited
 
 The helper writes into the Mac's team-prefixed App Group, `9SULDXJVCW.com.nigeldunckley.stash`, which needs no provisioning profile (see Signing above). If it can't, the helper can't write the save and the extension shows "Stash couldn't save this page". Chrome logs the reason from the helper's standard error.
 
+### YouTube
+
+Stash talks to YouTube with the official YouTube Data API v3 and your own key, as the server
+did. Stash ships with no key. Channel feeds (new videos) never need one.
+
+- **What the key does** (`Store/YouTube/YouTubeAPI.swift`):
+  - the Watch add box finds channels by name (`search.list`, 100 units), by @handle, by a
+    `youtube.com/user/…` address, or from one of their videos (`channels.list`/`videos.list`,
+    1 unit). A `/channel/UC…` link still works with no key.
+  - new videos are checked (`YouTubeVideoChecks`, 1 unit per 50): made for kids (no watch
+    history is kept, and any progress is cleared), embeddable (if not, the player says so and
+    offers YouTube), still available, their length and whether they're Shorts. It runs after a feed
+    run brings in videos and after a video is saved.
+  - Google allows 10,000 units a day per project, reset at midnight Pacific time.
+- **Importing your subscriptions** (Settings › YouTube, or the Watch channel list):
+  - **Sign in to Google…** uses OAuth for native apps (PKCE, the read-only `youtube.readonly`
+    scope, no client secret) in the system sign-in sheet, reads your subscriptions once and
+    forgets the token (`Store/YouTube/GoogleSignIn.swift`). Run it again to pick up new ones.
+  - **Google Takeout:** export "YouTube and YouTube Music › subscriptions" at
+    takeout.google.com and choose `subscriptions.csv`. Needs no key or client id.
+  - Both skip channels you already follow, and never change anything on YouTube.
+- **Keys:** the API key and OAuth client id are kept in the Keychain and synced by iCloud
+  Keychain (`YouTubeKeys`), so they're entered on one device.
+- **No transcripts:** the API only lets a video's owner download captions, and Stash doesn't
+  read them from YouTube's pages. Captions are in the player.
+
+**Setting it up once:**
+
+1. At console.cloud.google.com create a project (or use an existing one), then APIs & Services ›
+   Library › **YouTube Data API v3** › Enable.
+2. APIs & Services › Credentials › Create credentials › **API key**. Restricting it to the
+   YouTube Data API v3 is a good idea. Paste it in Stash › Settings › YouTube › API key.
+3. For importing: OAuth consent screen › External, add yourself as a test user and the
+   `youtube.readonly` scope. Then Credentials › Create credentials › OAuth client ID ›
+   **iOS**, bundle id `com.nigeldunckley.stash`. Paste its client id (ending
+   `.apps.googleusercontent.com`) in Settings › YouTube. The same id works on the Mac.
+
 ### Paused until later phases
 
-- YouTube (Phase 4): importing subscriptions, searching for channels, looking up @handles,
-  transcripts and the made-for-kids/embeddable checks. A `youtube.com/channel/UC…` link can
-  still be followed, and its feed is fetched, since its address is known without asking YouTube.
 - The Edition's notifications (Phase 5), and Discover's suggestions (later). Discover says it's coming
   back soon.
 

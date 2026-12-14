@@ -45,6 +45,12 @@ final class StoredItem {
   var progressAnchorIndex: Int = 0
   /// The reader's trail of read passages, as the JSON string it sends.
   var readingTrail: String?
+  /// What YouTube's API says about a video (nil until `YouTubeVideoChecks` has asked): made
+  /// for kids (no watch history kept), playable in an embed, and still there.
+  var youtubeMadeForKids: Bool?
+  var youtubeEmbeddable: Bool?
+  var youtubeAvailable: Bool?
+  var youtubeCheckedAt: Date?
   /// The article's readable HTML. Kept outside the database file, so lists stay quick.
   @Attribute(.externalStorage) var content: String?
   @Relationship(deleteRule: .cascade, inverse: \StoredHighlight.item)

@@ -19,10 +19,6 @@ struct PlayerScreen: View {
   @Environment(\.isActivePage) private var isActivePage
   @State private var tab: PlayerTab = .upNext
   @State private var showsContext = true
-  @State private var transcript: [TranscriptLine] = []
-  @State private var transcriptVideoID: String?
-  @State private var transcriptError: String?
-  @State private var transcriptSearch = ""
   @State private var scrubbingTime: Double?
   @State private var screenID = UUID()
   @State private var opened = false
@@ -30,7 +26,7 @@ struct PlayerScreen: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private enum PlayerTab: String, CaseIterable, Identifiable {
-    case upNext = "Up next", chapters = "Chapters", transcript = "Transcript", about = "About"
+    case upNext = "Up next", chapters = "Chapters", about = "About"
     var id: Self { self }
   }
 
@@ -80,9 +76,6 @@ struct PlayerScreen: View {
     }
     .background(Color.stPage)
     .modifier(ScreenChrome(embedded: embedded, title: phonePlayer ? "Watch" : current.source) { toolbar })
-    .task(id: "\(current.id)|\(tab.rawValue)") {
-      if tab == .transcript { await loadTranscript() }
-    }
     .onChange(of: current.id) { _, _ in scrubbingTime = nil }
     .onAppear {
       guard isActivePage else { return }
@@ -317,7 +310,6 @@ struct PlayerScreen: View {
     switch tab {
     case .upNext: upNext
     case .chapters: chapters
-    case .transcript: transcriptContent
     case .about: about
     }
   }
@@ -441,65 +433,6 @@ struct PlayerScreen: View {
         }
         .buttonStyle(.plain)
       }
-    }
-  }
-
-  @ViewBuilder
-  private var transcriptContent: some View {
-    if transcriptVideoID != current.id {
-      ProgressView().frame(maxWidth: .infinity).padding(24)
-    } else if let transcriptError {
-      EmptyBox(title: "Transcript unavailable", message: transcriptError, systemImage: "text.bubble", boxed: false) {
-        Button("Try again") { Task { await loadTranscript() } }
-      }
-    } else if transcript.isEmpty {
-      Text("No transcript for this video.").font(.stSmall).foregroundStyle(Color.stMuted)
-    } else {
-      VStack(alignment: .leading, spacing: 10) {
-        TextField("Search transcript", text: $transcriptSearch)
-          .textFieldStyle(.roundedBorder)
-        let lines = transcript.filter { transcriptSearch.isEmpty || $0.text.localizedCaseInsensitiveContains(transcriptSearch) }
-        if lines.isEmpty {
-          Text("No matching lines.").font(.stSmall).foregroundStyle(Color.stMuted)
-        }
-        ForEach(lines, id: \.self) { line in
-          Button { player.seek(to: line.start) } label: {
-            HStack(alignment: .top, spacing: 10) {
-              Text(Watch.timecode(line.start))
-                .font(.stDetail)
-                .foregroundStyle(Color.stAccentText)
-                .frame(width: 52, alignment: .leading)
-              Text(line.text).font(.ui(13)).foregroundStyle(Color.stInk)
-                .multilineTextAlignment(.leading)
-              Spacer(minLength: 0)
-            }
-            .padding(.vertical, 5)
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-        }
-      }
-    }
-  }
-
-  private func loadTranscript() async {
-    guard let videoID = Watch.videoID(current) else {
-      transcriptVideoID = current.id
-      transcriptError = "This video has no transcript."
-      return
-    }
-    let itemID = current.id
-    transcriptVideoID = nil
-    transcriptError = nil
-    do {
-      let lines = try await Watch.transcript(videoID)
-      guard !Task.isCancelled, current.id == itemID else { return }
-      transcript = lines
-      transcriptVideoID = itemID
-    } catch {
-      guard !Task.isCancelled, current.id == itemID else { return }
-      transcriptError = error.localizedDescription
-      transcriptVideoID = itemID
     }
   }
 
