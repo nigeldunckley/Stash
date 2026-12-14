@@ -1,112 +1,131 @@
 import Foundation
 
-/// What the web reader asks the app to do, sent on to the server as the web app would.
+/// What the web reader asks the app to do, answered from the local store in the shapes the
+/// web app's GraphQL used to return.
 enum ReaderBridge {
-  private static let highlightFields = """
-    id type shortId quote prefix suffix patch color annotation createdByMe createdAt updatedAt
-    sharedAt highlightPositionPercent highlightPositionAnchorIndex labels { id name color createdAt }
-    """
-
   /// Returns what the reader expects back for each action.
+  @MainActor
   static func perform(_ action: String, input: [String: Any]) async throws -> Any {
+    let store = StashStore.shared
     switch action {
     case "createHighlight":
-      let data = try await StashAPI.shared.graphQLJSON("""
-        mutation CreateHighlight($input: CreateHighlightInput!) {
-          createHighlight(input: $input) {
-            ... on CreateHighlightSuccess { highlight { \(highlightFields) } }
-            ... on CreateHighlightError { errorCodes }
-          }
-        }
-        """, variables: ["input": input])
-      return try payload(data, "createHighlight", "highlight")
+      let highlight = try makeHighlight(input, store: store)
+      try store.save()
+      return highlight.readerJSON
 
     case "mergeHighlight":
-      let data = try await StashAPI.shared.graphQLJSON("""
-        mutation MergeHighlight($input: MergeHighlightInput!) {
-          mergeHighlight(input: $input) {
-            ... on MergeHighlightSuccess { highlight { \(highlightFields) } overlapHighlightIdList }
-            ... on MergeHighlightError { errorCodes }
-          }
-        }
-        """, variables: ["input": input])
-      return try payload(data, "mergeHighlight", "highlight")
+      // The new highlight covers the ones it overlaps, which go.
+      let overlapping = input["overlapHighlightIdList"] as? [String] ?? []
+      for id in overlapping {
+        if let old = store.highlight(id) { store.context.delete(old) }
+      }
+      let highlight = try makeHighlight(input, store: store)
+      try store.save()
+      return highlight.readerJSON
 
     case "updateHighlight":
-      let data = try await StashAPI.shared.graphQLJSON("""
-        mutation UpdateHighlight($input: UpdateHighlightInput!) {
-          updateHighlight(input: $input) {
-            ... on UpdateHighlightSuccess { highlight { id } }
-            ... on UpdateHighlightError { errorCodes }
-          }
-        }
-        """, variables: ["input": input])
-      let highlight = try payload(data, "updateHighlight", "highlight") as? [String: Any]
-      return highlight?["id"] ?? NSNull()
+      guard let id = input["highlightId"] as? String ?? input["id"] as? String,
+            let highlight = store.highlight(id) else {
+        throw StashError.server("Couldn't find that highlight.")
+      }
+      if input.keys.contains("annotation") { highlight.annotation = input["annotation"] as? String }
+      if let color = input["color"] as? String { highlight.color = color }
+      if let html = input["html"] as? String { highlight.html = html }
+      if let quote = input["quote"] as? String { highlight.quote = quote }
+      highlight.updatedAt = .now
+      highlight.item?.touch()
+      try store.save()
+      return id
 
     case "deleteHighlight":
       guard let id = input["highlightId"] as? String else { return false }
-      let data = try await StashAPI.shared.graphQLJSON("""
-        mutation DeleteHighlight($highlightId: ID!) {
-          deleteHighlight(highlightId: $highlightId) {
-            ... on DeleteHighlightSuccess { highlight { id } }
-            ... on DeleteHighlightError { errorCodes }
-          }
-        }
-        """, variables: ["highlightId": id])
-      _ = try payload(data, "deleteHighlight", "highlight")
+      if let highlight = store.highlight(id) {
+        highlight.item?.touch()
+        store.context.delete(highlight)
+        try store.save()
+      }
       return true
 
     case "articleReadingProgress":
-      let data = try await StashAPI.shared.graphQLJSON("""
-        mutation SaveArticleReadingProgress($input: SaveArticleReadingProgressInput!) {
-          saveArticleReadingProgress(input: $input) {
-            ... on SaveArticleReadingProgressSuccess { updatedArticle { id } }
-            ... on SaveArticleReadingProgressError { errorCodes }
-          }
-        }
-        """, variables: ["input": input])
-      _ = try payload(data, "saveArticleReadingProgress", "updatedArticle")
+      guard let id = input["id"] as? String, let item = store.item(id) else {
+        throw StashError.server("Couldn't save your reading progress.")
+      }
+      let percent = number(input["readingProgressPercent"]) ?? item.progressPercent
+      let top = number(input["readingProgressTopPercent"])
+      let anchor = number(input["readingProgressAnchorIndex"]).map { Int($0) }
+      applyProgress(item, percent: percent, top: top, anchor: anchor, force: input["force"] as? Bool == true)
+      try store.save()
       return true
 
-    // The reading trail: the parts of the article you've actually read, kept with it on the
-    // server so the Mac and iPhone add up. These never show an error; the reader tries again.
+    // The reading trail: the parts of the article you've actually read, kept with it so the
+    // Mac and iPhone add up. These never show an error; the reader tries again.
     case "readingTrail":
-      guard let id = input["id"] as? String else { return NSNull() }
-      do {
-        let data = try await StashAPI.shared.graphQLJSON("""
-          query ReadingTrail($id: ID!) {
-            readingTrail(id: $id) {
-              ... on ReadingTrailSuccess { trail }
-              ... on ReadingTrailError { errorCodes }
-            }
-          }
-          """, variables: ["id": id])
-        return try payload(data, "readingTrail", "trail")
-      } catch {
-        return NSNull()
-      }
+      guard let id = input["id"] as? String, let trail = store.item(id)?.readingTrail else { return NSNull() }
+      return trail
 
     case "saveReadingTrail":
-      guard let id = input["id"] as? String, let trail = input["trail"] as? String else { return false }
-      do {
-        let data = try await StashAPI.shared.graphQLJSON("""
-          mutation SaveReadingTrail($input: SaveReadingTrailInput!) {
-            saveReadingTrail(input: $input) {
-              ... on ReadingTrailSuccess { trail }
-              ... on ReadingTrailError { errorCodes }
-            }
-          }
-          """, variables: ["input": ["id": id, "trail": trail]])
-        _ = try payload(data, "saveReadingTrail", "trail")
-        return true
-      } catch {
-        return false
-      }
+      guard let id = input["id"] as? String, let trail = input["trail"] as? String,
+            let item = store.item(id) else { return false }
+      item.readingTrail = trail
+      item.touch()
+      // Quiet: a failed save answers false and the reader tries again later.
+      do { try store.save() } catch { return false }
+      return true
 
     default:
       throw Unsupported()
     }
+  }
+
+  /// The server's rule: progress only moves forward, except back to 0 (Mark unread), unless forced.
+  @MainActor
+  static func applyProgress(_ item: StoredItem, percent: Double, top: Double?, anchor: Int?, force: Bool) {
+    if force {
+      item.progressPercent = percent
+      if let top { item.progressTopPercent = top }
+      if let anchor { item.progressAnchorIndex = anchor }
+    } else {
+      if percent == 0 || percent > item.progressPercent { item.progressPercent = percent }
+      if let top, top == 0 || top > item.progressTopPercent { item.progressTopPercent = top }
+      if let anchor, anchor == 0 || anchor > item.progressAnchorIndex { item.progressAnchorIndex = anchor }
+    }
+    item.readAt = .now
+    item.touch()
+  }
+
+  @MainActor
+  private static func makeHighlight(_ input: [String: Any], store: StashStore) throws -> StoredHighlight {
+    guard let id = input["id"] as? String, let articleID = input["articleId"] as? String,
+          let item = store.item(articleID) else {
+      throw StashError.server("Couldn't save this highlight.")
+    }
+    let highlight = store.highlight(id) ?? {
+      let made = StoredHighlight(id: id)
+      store.context.insert(made)
+      return made
+    }()
+    highlight.type = input["type"] as? String ?? "HIGHLIGHT"
+    highlight.shortId = input["shortId"] as? String
+    highlight.quote = input["quote"] as? String
+    highlight.prefix = input["prefix"] as? String
+    highlight.suffix = input["suffix"] as? String
+    highlight.patch = input["patch"] as? String
+    highlight.html = input["html"] as? String
+    highlight.color = input["color"] as? String
+    highlight.annotation = input["annotation"] as? String
+    highlight.positionPercent = number(input["highlightPositionPercent"]) ?? 0
+    highlight.anchorIndex = number(input["highlightPositionAnchorIndex"]).map { Int($0) } ?? 0
+    highlight.updatedAt = .now
+    highlight.item = item
+    item.touch()
+    return highlight
+  }
+
+  private static func number(_ value: Any?) -> Double? {
+    if let value = value as? Double, value.isFinite { return value }
+    if let value = value as? Int { return Double(value) }
+    if let value = value as? NSNumber { return value.doubleValue }
+    return nil
   }
 
   /// An action this version of the app doesn't know, answered with an error so the reader
@@ -117,11 +136,5 @@ enum ReaderBridge {
   /// to refresh.
   static func isQuiet(_ action: String) -> Bool {
     action == "readingTrail" || action == "saveReadingTrail"
-  }
-
-  private static func payload(_ data: [String: Any], _ field: String, _ key: String) throws -> Any {
-    let result = data[field] as? [String: Any]
-    if let code = (result?["errorCodes"] as? [String])?.first { throw StashError.server(code) }
-    return result?[key] ?? NSNull()
   }
 }

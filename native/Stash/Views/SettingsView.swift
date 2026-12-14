@@ -1,11 +1,9 @@
 import SwiftUI
 
 struct SettingsView: View {
-  @Environment(Session.self) private var session
   @Environment(EditionModel.self) private var edition
   @AppStorage("readerFontSize") private var fontSize = 20
   @AppStorage("readerFont") private var fontFamily = "Newsreader"
-  @State private var confirmSignOut = false
   @AppStorage("sounds") private var sounds = false
   @AppStorage("watchOnLeave") private var onLeave = "mini"
   @AppStorage("watchOnSwitch") private var onSwitch = "float"
@@ -21,13 +19,12 @@ struct SettingsView: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 28) {
-          SettingsGroup("Account") {
-            SettingsRow("Name") { value(session.viewer?.name ?? "…") }
-            SettingsRow("Email") { value(session.viewer?.email ?? "…") }
-            SettingsRow("Server") { value(StashConfig.server.host() ?? "") }
-            SettingsRow("Signed in", divider: false) {
-              Button("Sign out", role: .destructive) { confirmSignOut = true }
-                .buttonStyle(.text)
+          SettingsGroup("Library") {
+            SettingsRow("Kept", divider: StashStore.shared.syncProblem != nil) {
+              value(StashStore.shared.syncsWithICloud ? "On this device and in iCloud" : "On this device only")
+            }
+            if let problem = StashStore.shared.syncProblem {
+              SettingsRow("iCloud", divider: false) { value(problem) }
             }
           }
 
@@ -137,15 +134,6 @@ struct SettingsView: View {
           }
           .disabled(edition.state == nil)
 
-          SettingsGroup("On the web") {
-            SettingsRow("Stash on the web", divider: false) {
-              Button { openURL(StashConfig.server) } label: {
-                Label("Open in Safari", systemImage: "safari")
-              }
-              .buttonStyle(.text)
-            }
-          }
-
           SettingsGroup("About") {
             SettingsRow("Version", divider: false) { value(Self.version) }
           }
@@ -157,9 +145,6 @@ struct SettingsView: View {
       }
       .background(Color.stPage)
       .stashPage("Settings")
-      .confirmationDialog("Sign out of Stash?", isPresented: $confirmSignOut) {
-        Button("Sign out", role: .destructive) { session.signOut() }
-      }
       .task {
         guard let fields = try? await Personalization.fields() else { return }
         hideShorts = (fields["watch"] as? [String: Any])?["hideShorts"] as? Bool != false

@@ -104,6 +104,16 @@ struct Subscription: Decodable, Identifiable, Hashable {
 }
 
 struct Viewer: Decodable {
+  /// The reader needs a viewer; with no account, it's this device's owner.
+  static let local: Viewer = {
+    #if os(macOS)
+    let name = NSFullUserName().isEmpty ? "Me" : NSFullUserName()
+    #else
+    let name = "Me"
+    #endif
+    return Viewer(id: "local", name: name, email: nil, profile: Profile(id: "local", username: "me", pictureUrl: nil))
+  }()
+
   let id: String
   let name: String
   let email: String?

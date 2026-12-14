@@ -1,7 +1,8 @@
 # Stash for iPhone and Mac
 
-A native SwiftUI app for Stash. One Xcode project builds both the iPhone and the Mac app.
-It signs in to https://stash.nigeldunckley.com with your usual email and password.
+A native SwiftUI app for Stash. One Xcode project builds the iPhone, iPad and Mac app.
+There's no server and no sign-in: the library lives on each device and syncs through your
+iCloud account (see **Where the library lives** below).
 
 ## Run it
 
@@ -22,15 +23,16 @@ The first time on iPhone:
 
 The app uses capabilities a free Personal Team can't sign: push notifications, an App Group
 (`group.com.nigeldunckley.stash`), a shared Keychain group, Associated Domains for
-`stash.nigeldunckley.com`, and iCloud key-value storage. They are declared in
+`stash.nigeldunckley.com`, iCloud key-value storage, and CloudKit with the container
+`iCloud.com.nigeldunckley.stash`. iOS also has the remote-notification background mode, which
+CloudKit's silent pushes need. They are declared in
 `Stash-iOS.entitlements` and `Stash-macOS.entitlements`.
 
 1. In Xcode › Settings › Accounts, check the paid team is listed under your Apple ID.
 2. Select the **Stash** target › **Signing & Capabilities**, keep **Automatically manage signing**
    on, and choose the paid team (not "Personal Team"). Do this once with **My Mac** and once with
    your iPhone selected, so Xcode registers the App ID, App Group and profiles for both.
-3. Run. The first run on each device asks you to sign in to Stash again, because the Keychain
-   belongs to the team and the team has changed.
+3. Run. The app opens straight to your library.
 
 iPhone and iPad builds go out through TestFlight; the Mac app is exported with Developer ID,
 notarised and shared as a direct download. `Stash/PrivacyInfo.xcprivacy` is the privacy manifest.
@@ -51,15 +53,64 @@ notarised and shared as a direct download. `Stash/PrivacyInfo.xcprivacy` is the 
   the list or reader individually. Focus hides the list and sidebar without reloading the page.
 - **Feeds** keeps Unseen/All and the source filter visible. More contains Cards/Wire,
   Sort through feeds and Mark all seen. Mark all seen waits five seconds before sending,
-  so Undo cancels it during that interval; the server has no bulk operation to make posts unseen.
+  so Undo cancels it during that interval; there's no bulk way to make posts unseen again.
 - **Discover** shows new suggestions first. Expired trials are grouped below them, with
   Keep and Stop following actions. Suggestions retain their source explanations.
 - **Watch** keeps the player, position and current queue when moving between the full player,
   mini player, floating window and Picture in Picture. Up next can be reordered for the current
   session. It advances through the queue once and stops at the end. Failed position saves
   remain queued for retry. Transcript, chapters and speed per channel remain available.
-- Sign-in stays in the Keychain. Articles, highlights and reading/watching positions use the
-  existing server. Successful changes refresh other library views without resetting navigation.
+- Articles, highlights, reading and watching positions, subscriptions, collections and settings
+  are kept in the local store and synced by iCloud. Changes (here or from another device)
+  refresh other library views without resetting navigation.
+
+## Where the library lives
+
+`Stash/Store` holds the data layer. It imports no SwiftUI, so it can move into a shared
+`StashKit` package when the extensions arrive.
+
+- **SwiftData store** (`StashStore`), mirrored to the CloudKit **private** database
+  `iCloud.com.nigeldunckley.stash`. The file is `Library/Application Support/Stash.store` in the
+  App Group container `group.com.nigeldunckley.stash`; if macOS won't let the app write there it
+  uses the app's own Application Support folder instead, still synced. If CloudKit itself can't
+  start (an unsigned build, no iCloud account) the library stays on the device, and
+  Settings › Library says why. File paths are always explicit: SwiftData's default
+  `default.store` is shared by unsandboxed Mac apps.
+- **Models** (`StoreModels.swift`): `StoredItem` (articles and videos, with the article HTML in
+  external storage), `StoredHighlight`, `StoredSubscription`, `StoredCollection` (Watch
+  collections), and `StoredSetting` (a JSON value per key, holding what the server kept as
+  personalization: `watch` and `edition`).
+- **CloudKit rules**: every attribute is optional or has a default, relationships are optional
+  with inverses, and nothing uses `@Attribute(.unique)`. Add new attributes the same way; never
+  rename or delete one once it has shipped (CloudKit's schema only grows).
+- **Deterministic ids** (`StableID`): an item's id is the SHA-256 (hex) of its normalised
+  address, a subscription's the SHA-256 of its normalised feed address. Normalising lower-cases
+  the scheme and host, drops `www.`, default ports, fragments, `utm_` tracking (and Twitter's
+  `s`/`t`), sorts the query and drops trailing slashes. Saving the same link on two devices
+  therefore writes the same record.
+- **Merging** (`StoreMerge`): CloudKit can still bring in two copies with one id. On launch and
+  after every import (`NSPersistentStoreRemoteChange`) copies are folded together: the most
+  recently updated copy wins, reading progress keeps the furthest point, and highlights from
+  every copy are kept. Every write sets `updatedAt` and calls `LibraryChanges.shared.publish()`.
+- **Search** (`LibraryQuery`): the web app's search language, parsed and matched in plain
+  Swift with the server's meanings (`is:reading` is 2–98% read, `in:trash` is deleted in the last
+  14 days, newest saved first by default, offset cursors). `test-native.sh` checks every query
+  the screens send.
+- **Facades** (`Stash/API`): `Library`, `Watch`, `Highlights`, `Personalization` and
+  `ReaderBridge` keep the signatures the screens used with the server, now backed by the store.
+
+### Paused until later phases
+
+- Fetching feeds and channels (Phase 2): Feeds and Watch only show what's already stored.
+- Fetching saved articles (Phase 3): Save a Link stores the address, titled with the site, and
+  the reader shows a short "not downloaded yet" page with a link to the original.
+- YouTube (Phase 4): importing subscriptions, searching for channels, looking up @handles,
+  transcripts and the made-for-kids/embeddable checks. A `youtube.com/channel/UC…` link can
+  still be followed, since its feed address is known without asking YouTube.
+- The Edition's notifications (Phase 5), and Discover's suggestions (later). Discover says it's coming
+  back soon.
+
+There's no import from the old server: the library starts empty.
 
 ## Motion and accessibility
 
@@ -77,8 +128,8 @@ and Esc leaves Focus. Feeds and Saved retain their existing arrow-key navigation
 
 ## For developers
 
-- `Stash/API`: sign-in (`/api/mobile-auth/email-sign-in`) and GraphQL (`/api/graphql`,
-  token in the `Authorization` header).
+- `Stash/Store`: the local store, search and merging (above). `Stash/API`: the facades the
+  screens call. Nothing in the app talks to the Stash server any more.
 - `Stash/Reader/reader.js` is the web app's reader, built from `packages/appreader`:
   `cd packages/appreader && yarn build-stash-app` (after `yarn install` at the repo root).
   Rebuild it when the web reader changes.
@@ -95,10 +146,10 @@ and Esc leaves Focus. Feeds and Saved retain their existing arrow-key navigation
 ## Checks and isolated preview
 
 Run `native/scripts/test-native.sh` from the repository. It compiles the production list,
-queue and save-form logic into a standalone test harness, then checks the reader's JavaScript
-request/reply bridge. It needs Swift and Node and does not contact the server.
+queue, save-form and search-language logic into standalone test harnesses, then checks the
+reader's JavaScript request/reply bridge. It needs Swift and Node and touches no library.
 
-For a Mac visual preview without signing in, build Debug with a separate bundle identifier
+For a Mac visual preview with sample data, build Debug with a separate bundle identifier
 and the `STASH_PREVIEW` compilation condition:
 
 ```sh
@@ -111,8 +162,8 @@ codesign --force --deep --sign - '/tmp/stash-preview/Build/Products/Debug/Stash 
 
 The Preview menu switches between minimum, compact and standard Mac window sizes.
 
-The preview uses in-memory sample articles and intercepts native GraphQL requests locally. Unknown
-operations fail locally. It does not read or update the personal library or the sign-in token.
+The preview uses an in-memory store seeded with sample articles, videos, subscriptions and
+collections (`AppPreview.seed`). It is never saved or synced, and doesn't touch your library.
 The same fixture mode can be enabled with `--preview` in a Debug build. Release builds do not
 include it. Use the normal bundle identifier and compilation conditions for the real app.
 

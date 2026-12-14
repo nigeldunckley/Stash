@@ -81,14 +81,16 @@ enum Watch {
     return chapters.count >= 3 && chapters.first?.start == 0 ? chapters : []
   }
 
-  // MARK: Server
+  // MARK: Library
 
   /// Videos you're part way through, most recent first.
+  @MainActor
   static func continueWatching() async -> [LibraryItem] {
     (try? await Library.search("use:folders type:video is:reading sort:updated-desc", first: 6).items) ?? []
   }
 
   /// How many unseen videos each channel has, keyed by the channel's feed address.
+  @MainActor
   static func unseenByChannel() async -> [String: Int] {
     let items = (try? await Library.search("in:following use:folders type:video -is:seen", first: 100).items) ?? []
     return items.reduce(into: [:]) { counts, item in
@@ -96,160 +98,112 @@ enum Watch {
     }
   }
 
-  /// The channel behind a channel link, @handle or video link; nil if YouTube has no such channel.
+  /// The channel behind a link. A /channel/UC… link (or a channel's feed link) is worked out
+  /// on the device; @handles and video links need YouTube's pages, which arrive with the
+  /// on-device YouTube support. Nil if the link isn't a channel.
   static func lookupChannel(_ url: String) async throws -> ChannelMatch? {
-    struct Response: Decodable {
-      let youtubeChannel: Result
-      struct Result: Decodable { let channel: ChannelMatch?; let errorCodes: [String]? }
+    let text = url.contains("://") ? url : "https://" + url
+    guard let link = URL(string: text) else { return nil }
+    if let id = channelID(link) {
+      return ChannelMatch(
+        channelId: id, feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=\(id)",
+        title: "YouTube channel \(id.suffix(6))", handle: nil, avatar: nil, subscribers: nil)
     }
-    let data: Response = try await StashAPI.shared.graphQL("""
-      query YouTubeChannel($url: String!) {
-        youtubeChannel(url: $url) {
-          ... on YouTubeChannelSuccess { channel { channelId feedUrl title handle avatar } }
-          ... on YouTubeChannelError { errorCodes }
-        }
-      }
-      """, variables: ["url": url])
-    if let code = data.youtubeChannel.errorCodes?.first {
-      if code == "NOT_FOUND" { return nil }
-      throw StashError.server(code)
-    }
-    return data.youtubeChannel.channel
+    if YouTubeLink.videoID(link) != nil { return nil }
+    throw StashError.paused("Finding a channel from its @handle")
   }
 
-  /// Channels on YouTube whose name matches what was typed.
+  /// "UC…" from youtube.com/channel/UC… or a feed's ?channel_id=UC….
+  static func channelID(_ url: URL) -> String? {
+    guard url.host()?.lowercased().hasSuffix("youtube.com") == true else { return nil }
+    if let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+      .first(where: { $0.name == "channel_id" })?.value, id.hasPrefix("UC") {
+      return id
+    }
+    let parts = url.path().split(separator: "/")
+    if parts.count >= 2, parts[0] == "channel", parts[1].hasPrefix("UC") { return String(parts[1]) }
+    return nil
+  }
+
+  /// Searching YouTube by name needs YouTube's search, which isn't on the device yet.
   static func searchChannels(_ query: String) async throws -> [ChannelMatch] {
-    struct Response: Decodable {
-      let youtubeChannelSearch: Result
-      struct Result: Decodable { let channels: [ChannelMatch]?; let errorCodes: [String]? }
-    }
-    let data: Response = try await StashAPI.shared.graphQL("""
-      query YouTubeChannelSearch($query: String!) {
-        youtubeChannelSearch(query: $query) {
-          ... on YouTubeChannelSearchSuccess { channels { channelId feedUrl title handle avatar subscribers } }
-          ... on YouTubeChannelSearchError { errorCodes }
-        }
-      }
-      """, variables: ["query": query])
-    if let code = data.youtubeChannelSearch.errorCodes?.first {
-      if code == "BAD_REQUEST" { return [] }
-      throw StashError.server(code)
-    }
-    return data.youtubeChannelSearch.channels ?? []
+    throw StashError.paused("Searching YouTube for channels")
   }
 
-  /// Follows a channel's feed, without Shorts, as the web app does.
+  /// Follows a channel's feed. Following the same feed twice (or on two devices) makes one
+  /// subscription, because its id comes from the feed address.
+  @MainActor
   static func follow(_ channel: ChannelMatch) async throws {
-    let data = try await StashAPI.shared.graphQLJSON("""
-      mutation Subscribe($input: SubscribeInput!) {
-        subscribe(input: $input) {
-          ... on SubscribeSuccess { subscriptions { id } }
-          ... on SubscribeError { errorCodes }
-        }
-      }
-      """, variables: ["input": ["url": channel.feedUrl, "subscriptionType": "RSS", "hideShortVideos": false]])
-    let codes = (data["subscribe"] as? [String: Any])?["errorCodes"] as? [String] ?? []
-    if let code = codes.first, code != "ALREADY_SUBSCRIBED" { throw StashError.server(code) }
+    let store = StashStore.shared
+    let id = StableID.subscription(feedURL: channel.feedUrl)
+    if let existing = store.subscription(id) {
+      existing.status = "ACTIVE"
+      existing.updatedAt = .now
+    } else {
+      let subscription = StoredSubscription(id: id, name: channel.title, url: channel.feedUrl)
+      subscription.icon = channel.avatar
+      store.context.insert(subscription)
+    }
+    try store.save()
+    LibraryChanges.shared.publish()
   }
 
   /// Changes a channel's collection (an empty id takes it out of one) or whether it brings in Shorts.
+  @MainActor
   static func updateChannel(_ id: String, collectionId: String? = nil, hideShortVideos: Bool? = nil) async throws {
-    var input: [String: Any] = ["id": id]
-    if let collectionId { input["collectionId"] = collectionId }
-    if let hideShortVideos { input["hideShortVideos"] = hideShortVideos }
-    let data = try await StashAPI.shared.graphQLJSON("""
-      mutation UpdateSubscription($input: UpdateSubscriptionInput!) {
-        updateSubscription(input: $input) {
-          ... on UpdateSubscriptionSuccess { subscription { id } }
-          ... on UpdateSubscriptionError { errorCodes }
-        }
-      }
-      """, variables: ["input": input])
-    if let code = ((data["updateSubscription"] as? [String: Any])?["errorCodes"] as? [String])?.first {
-      throw StashError.server(code)
-    }
+    let store = StashStore.shared
+    guard let subscription = store.subscription(id) else { throw StashError.server("Couldn't find that channel.") }
+    if let collectionId { subscription.collectionId = collectionId.isEmpty ? nil : collectionId }
+    if let hideShortVideos { subscription.hideShortVideos = hideShortVideos }
+    subscription.updatedAt = .now
+    try store.save()
+    LibraryChanges.shared.publish()
   }
 
+  /// Stops following. Videos already in the library stay.
+  @MainActor
   static func unfollow(_ channel: Subscription) async throws {
-    let data = try await StashAPI.shared.graphQLJSON("""
-      mutation Unsubscribe($name: String!, $subscriptionId: ID!) {
-        unsubscribe(name: $name, subscriptionId: $subscriptionId) {
-          ... on UnsubscribeSuccess { subscription { id } }
-          ... on UnsubscribeError { errorCodes }
-        }
-      }
-      """, variables: ["name": channel.name, "subscriptionId": channel.id])
-    if let code = ((data["unsubscribe"] as? [String: Any])?["errorCodes"] as? [String])?.first {
-      throw StashError.server(code)
+    let store = StashStore.shared
+    for subscription in store.subscriptions() where subscription.id == channel.id {
+      store.context.delete(subscription)
     }
+    try store.save()
+    LibraryChanges.shared.publish()
   }
 
   /// Remembers how far in you got: seconds in the anchor index, share watched as progress.
+  @MainActor
   static func savePosition(_ id: String, seconds: Double, duration: Double) async throws {
     let percent = duration > 0 ? seconds / duration * 100 : 0
-    try await saveProgress(id, percent: min(100, max(0, percent.rounded())), anchor: max(0, Int(seconds)))
+    try await Library.setProgress(id, percent: min(100, max(0, percent.rounded())), anchor: max(0, Int(seconds)))
   }
 
+  @MainActor
   static func markWatched(_ id: String, _ watched: Bool = true) async throws {
-    try await saveProgress(id, percent: watched ? 100 : 0, anchor: 0)
+    try await Library.setProgress(id, percent: watched ? 100 : 0, anchor: 0)
   }
 
-  private static func saveProgress(_ id: String, percent: Double, anchor: Int) async throws {
-    let data = try await StashAPI.shared.graphQLJSON("""
-      mutation SaveVideoPosition($input: SaveArticleReadingProgressInput!) {
-        saveArticleReadingProgress(input: $input) {
-          ... on SaveArticleReadingProgressSuccess { updatedArticle { id } }
-          ... on SaveArticleReadingProgressError { errorCodes }
-        }
-      }
-      """, variables: ["input": [
-        "id": id, "force": true, "readingProgressPercent": percent, "readingProgressAnchorIndex": anchor,
-      ]])
-    guard let result = data["saveArticleReadingProgress"] as? [String: Any],
-          result["updatedArticle"] is [String: Any],
-          (result["errorCodes"] as? [String] ?? []).isEmpty else {
-      throw StashError.server("Couldn't save your watching progress. Try again.")
-    }
-  }
-
+  /// Transcripts come from YouTube's caption tracks, fetched on the device in a later version.
   static func transcript(_ videoID: String) async throws -> [TranscriptLine] {
-    struct Response: Decodable {
-      let youtubeTranscript: Result
-      struct Result: Decodable { let lines: [TranscriptLine]?; let errorCodes: [String]? }
-    }
-    let data: Response = try await StashAPI.shared.graphQL("""
-      query YouTubeTranscript($videoId: String!) {
-        youtubeTranscript(videoId: $videoId) {
-          ... on YouTubeTranscriptSuccess { lines { start duration text } }
-          ... on YouTubeTranscriptError { errorCodes }
-        }
-      }
-      """, variables: ["videoId": videoID])
-    if let code = data.youtubeTranscript.errorCodes?.first { throw StashError.server(code) }
-    return data.youtubeTranscript.lines ?? []
+    throw StashError.paused("Transcripts")
   }
 
-  /// Watch's lists kept with your account: the collections, and the order of Saved videos.
-  private static func watchFields() async throws -> [String: Any] {
-    try await Personalization.fields()["watch"] as? [String: Any] ?? [:]
+  /// Watch's settings kept in sync: the order of Saved videos, Hide Shorts.
+  @MainActor
+  private static func watchFields() -> [String: Any] {
+    StashStore.shared.setting("watch") as? [String: Any] ?? [:]
   }
 
-  /// The pinned order of Saved videos, as set on the web.
+  /// The pinned order of Saved videos.
+  @MainActor
   static func savedOrder() async -> [String] {
-    ((try? await watchFields())?["order"] as? [String]) ?? []
+    watchFields()["order"] as? [String] ?? []
   }
 
+  /// Your collections, in their order.
+  @MainActor
   static func collections() async throws -> [WatchCollection] {
-    async let ids = watchFields()
-    let labels = try await StashAPI.shared.graphQLJSON("""
-      query GetLabels { labels { ... on LabelsSuccess { labels { id name color } } ... on LabelsError { errorCodes } } }
-      """, variables: [:])
-    let all = ((labels["labels"] as? [String: Any])?["labels"] as? [[String: Any]]) ?? []
-    let order = (try await ids)["collections"] as? [String] ?? []
-    let byID = Dictionary(uniqueKeysWithValues: all.compactMap { label -> (String, WatchCollection)? in
-      guard let id = label["id"] as? String, let name = label["name"] as? String else { return nil }
-      return (id, WatchCollection(id: id, name: name, color: label["color"] as? String ?? "#8B8D98"))
-    })
-    return order.compactMap { byID[$0] }
+    var seen = Set<String>()
+    return StashStore.shared.collections().filter { seen.insert($0.id).inserted }.map(\.watchCollection)
   }
 }
