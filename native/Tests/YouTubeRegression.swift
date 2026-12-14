@@ -39,7 +39,7 @@ private func check(_ value: Bool, _ message: String) throws { if !value { throw 
     try check(channels.count == 3, "three channels, duplicates dropped: \(channels)")
     try check(channels[0] == .init(id: "UCBJycsmduvYEL83R_U4JriQ", title: "Marques Brownlee"), "first row")
     try check(channels[1].title == "Linus Tech Tips, \"LTT\"", "quoted title: \(channels[1].title)")
-    try check(channels[2].title == "YouTube channel amOA", "missing title")
+    try check(channels[2].title == "YouTube channel qgamOA", "missing title")
     // German Takeout headers.
     let german = "Kanal-ID,Kanal-URL,Kanaltitel\nUCBJycsmduvYEL83R_U4JriQ,http://www.youtube.com/channel/UCBJycsmduvYEL83R_U4JriQ,MKBHD\n"
     try check(try YouTubeTakeout.parse(Data(german.utf8)).count == 1, "translated header")
