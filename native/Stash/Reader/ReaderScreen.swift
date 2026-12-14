@@ -247,7 +247,8 @@ struct ReaderScreen: View {
   private func placeholder(_ reader: ReaderController) -> some View {
     if let loadError = loadError ?? reader.navigationError, !reader.isReady {
       EmptyBox(title: "Couldn't open this", message: loadError, systemImage: "doc.text", boxed: false) {
-        Button("Try again") { Task { await load() } }
+        // Downloads the article again if that's what failed, then reopens it.
+        Button("Try again") { Task { await ArticleQueue.shared.retry(current.id); await load() } }
         if let url = current.originalURL { Link("Open original", destination: url) }
       }
     } else if !reader.isReady {

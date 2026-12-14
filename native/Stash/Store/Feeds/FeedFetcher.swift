@@ -314,10 +314,11 @@ private final class RedirectTracker: NSObject, URLSessionTaskDelegate, @unchecke
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
-    lock.lock()
-    if ![301, 308].contains(response.statusCode) { allPermanent = false }
-    target = request.url
-    lock.unlock()
+    lock.withLock {
+      if ![301, 308].contains(response.statusCode) { allPermanent = false }
+      target = request.url
+    }
     return request
   }
+
 }

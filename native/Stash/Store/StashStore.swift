@@ -7,7 +7,7 @@ import SwiftData
 /// library. No server is involved.
 @MainActor
 final class StashStore {
-  static let appGroup = "group.com.nigeldunckley.stash"
+  static let appGroup = AppGroup.identifier
   static let cloudContainer = "iCloud.com.nigeldunckley.stash"
 
   /// Set before first use: an in-memory store (for the preview), seeded by `seed`.

@@ -47,8 +47,18 @@ enum Library {
   @MainActor
   static func article(username: String, slug: String) async throws -> ArticleContent {
     let store = StashStore.shared
-    guard let item = store.item(slug) ?? store.items().first(where: { $0.slug == slug }) else {
+    guard var item = store.item(slug) ?? store.items().first(where: { $0.slug == slug }) else {
       throw StashError.server("Couldn't find this article in your library.")
+    }
+    // A link saved moments ago is filled in now, while the reader waits.
+    if item.state == "PROCESSING" {
+      let id = item.id
+      await ArticleQueue.shared.process(id)
+      guard let filled = store.item(id) else { throw StashError.server("Couldn't find this article in your library.") }
+      item = filled
+    }
+    if item.state == "FAILED" {
+      throw StashError.server("Stash couldn't download this article. Try again, or open the original.")
     }
     let highlights = (item.highlights ?? [])
       .sorted { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }
@@ -76,8 +86,14 @@ enum Library {
     let link = (item.originalURL ?? item.url)
       .replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
       .replacingOccurrences(of: "<", with: "&lt;")
+    if item.kind == "pdf" {
+      return """
+        <p>This is a PDF. It opens in your Mac's or device's PDF viewer.</p>
+        <p><a href="\(link)">Open the PDF</a></p>
+        """
+    }
     return """
-      <p>This article hasn't been downloaded yet. Fetching articles on this device is coming back soon.</p>
+      <p>This post's text isn't in its feed. Save it to download the full article.</p>
       <p><a href="\(link)">Open the original</a></p>
       """
   }
@@ -147,35 +163,29 @@ enum Library {
   @MainActor
   @discardableResult
   static func save(url: String) async throws -> String {
+    let id = try store(url: url)
+    LibraryChanges.shared.publish()
+    // Fill it in on this device straight away.
+    ArticleQueue.shared.run()
+    return StashStore.shared.item(id)?.url ?? url
+  }
+
+  /// Puts a link in Saved: a new item waits as PROCESSING until ArticleQueue fills it in; one
+  /// already in the library comes back to the top of Saved. Answers the item's id.
+  @MainActor
+  @discardableResult
+  static func store(url: String, title: String? = nil) throws -> String {
     // A video is kept under its one canonical address, whichever link it was saved from.
     let address = YouTubeLink.canonical(try LinkValidation.url(url).absoluteString)
     let store = StashStore.shared
     let id = StableID.item(url: address)
     if let existing = store.item(id) {
-      if existing.state == "ARCHIVED" || existing.state == "DELETED" { existing.state = "SUCCEEDED" }
-      existing.folder = "inbox"
-      existing.savedAt = .now
-      existing.touch()
+      ArticleStates.resave(existing)
     } else {
-      let item = StoredItem(id: id, url: address)
-      let host = URL(string: address)?.host()?.replacingOccurrences(of: "www.", with: "") ?? address
-      item.originalURL = address
-      item.folder = "inbox"
-      item.title = host
-      item.siteName = host
-      if YouTubeLink.isVideo(address) {
-        // A video plays from its link, so it's ready straight away.
-        item.kind = "video"
-        item.state = "SUCCEEDED"
-        item.title = "YouTube video"
-      } else {
-        item.state = "PROCESSING"
-      }
-      store.context.insert(item)
+      store.context.insert(ArticleStates.newItem(id: id, address: address, title: title, isVideo: YouTubeLink.isVideo(address)))
     }
     try store.save()
-    LibraryChanges.shared.publish()
-    return address
+    return id
   }
 
   /// Changes one item, marks it updated, saves, and refreshes open lists.

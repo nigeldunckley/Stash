@@ -148,10 +148,64 @@ worked out from its link, so two devices fetching the same post write one item.
   `STASH_FEED_CHECK_FOLLOW="<addresses>"` (and optionally `STASH_FEED_CHECK_UNFOLLOW`). The app
   then follows the feeds, fetches twice and prints what it stored.
 
+### Saving and reading on this device
+
+Saving a link stores it as PROCESSING. This device then fills it in (`Store/Articles`).
+
+- **Articles:**
+  - `ArticleExtractor` loads the page in a hidden `WKWebView`, so pages built by JavaScript
+    and consent redirects work. It allows 20 seconds, plus 1.5 seconds for scripts to finish.
+  - It then runs Mozilla's Readability 0.6.0 in the page (vendored, Apache 2.0, in
+    `Store/Articles/Readability`).
+  - If the web view can't load the page, Stash downloads it directly and reads that instead.
+  - Title, author, site, icon, lead image, summary and publish date come from Readability, the
+    page's meta tags (Open Graph, Twitter, `author`, `article:published_time`…) and schema.org
+    JSON-LD (`ArticleMetadata`).
+  - Filling in only adds what's missing: a title you gave, where it's filed and your progress
+    are kept.
+- **Failures:** a page that can't be read becomes FAILED. Opening it shows "Couldn't open this"
+  with Try again (which downloads it again) and Open original.
+- **YouTube links** go to Watch. Their title, channel and thumbnail come from YouTube's public
+  oEmbed endpoint, with no API key; without it they still play.
+- **PDFs** are kept as items that open in the system's PDF viewer. Reading them in Stash is a
+  follow-up.
+- **The queue** (`ArticleQueue`) fills in two items at a time:
+  - at launch and on coming back to the app;
+  - straight after a save;
+  - when an extension leaves a save;
+  - when you open a waiting item, which is filled in while the reader waits.
+- **Feed posts** without text show a note in the reader. Saving one fetches its full article.
+
+### Share and Safari extensions
+
+- **Share extension** (`ShareExtension`, iPhone, iPad and Mac): Save to Stash from any app's
+  Share sheet, with an optional note (kept as a note on the article). Video links say they go to
+  Watch.
+  - From Safari on iPhone and iPad, `ShareExtension.js` hands over the page's HTML. Stash reads
+  the page as you saw it (signed in, past a paywall) instead of loading it again.
+  - Safari on the Mac shares only the address.
+- **Safari extension** (`SafariExtension`, iPhone, iPad and Mac): a toolbar button that sends
+  the page's address and HTML to Stash, and shows "Saved to Stash" on the page.
+  - Permissions: `activeTab`, `scripting` and `nativeMessaging`, so it reads a page only when you
+    click the button.
+  - Turn it on in Safari › Settings › Extensions (Mac) or Settings › Apps › Safari › Extensions
+    (iPhone and iPad).
+- **How saves reach the library:** neither extension opens the library. The library syncs with
+  iCloud, which belongs to the app alone.
+  - Each extension writes the save (and any HTML) into the App Group container's
+    `PendingSaves` folder (`Shared/PendingSaves.swift`), then posts a Darwin notification.
+  - A running app brings it in at once. Otherwise it arrives the next time Stash opens.
+  - Code both extensions use lives in `Shared/` (App Group, pending saves, link validation and
+    YouTube links), which is compiled into the app and both extensions.
+- **Limits:**
+  - HTML over 8 MB isn't passed along; the app loads the page itself.
+  - A save made while the app is closed reaches your other devices only once Stash has opened
+    on the device that made it.
+- **Debug check:** Debug builds can be run with `STASH_SAVE_CHECK="<addresses>"`. The app saves
+  each, fills it in and prints what it stored.
+
 ### Paused until later phases
 
-- Fetching saved articles (Phase 3): Save a Link stores the address, titled with the site, and
-  the reader shows a short "not downloaded yet" page with a link to the original.
 - YouTube (Phase 4): importing subscriptions, searching for channels, looking up @handles,
   transcripts and the made-for-kids/embeddable checks. A `youtube.com/channel/UC…` link can
   still be followed, and its feed is fetched, since its address is known without asking YouTube.
