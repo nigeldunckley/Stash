@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists/1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Sandboxed like the app (ENABLE_APP_SANDBOX), with the shared container where saves are left. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.nigeldunckley.stash</string>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Stash",
+  "description": "Save the page you're reading, or a link, to Stash.",
+  "version": "1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArheLUeuVPDwAwludpQ+k4oPGH/Lx+idYoPnRALGteQjqmTSRTpgEGXNOrJo3sVIhtZrp84WqCETUtBPXHPXlZGyz/Uysoc185u1kA6VJ7r61TidU+NTMafDnrhaqH5sCkddJGBP+UbZcaEDdSGp/q2a7/Kt9amq5yvRO5/JXyZ2VaeoON/Eh3CJL4mwqFKB48MDohmeKvGttvRseNS+QKDTNwAPdj6+ibJYcotbxShoEYhJ3rdxifPvSMRPHjoD0pUjOTpQj+K4Ubm2jWU+xlsJ3SKm2ZcAfifi+Z/lWqxYmduZhAG8Uc2gfB7L+Qf0sI8Y5Hk05Y903TLwrMRrJiwIDAQAB",
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Save to Stash",
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png"
+    }
+  },
+  "permissions": ["activeTab", "scripting", "nativeMessaging", "contextMenus"]
+}

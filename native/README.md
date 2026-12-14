@@ -204,6 +204,36 @@ Saving a link stores it as PROCESSING. This device then fills it in (`Store/Arti
 - **Debug check:** Debug builds can be run with `STASH_SAVE_CHECK="<addresses>"`. The app saves
   each, fills it in and prints what it stored.
 
+### Chrome extension (Mac)
+
+`ChromeExtension/` is a Manifest V3 extension in plain JavaScript, with no build step.
+
+- **What it does:**
+  - The toolbar button saves the page you're on, with its HTML, so Stash reads the page as you saw it (signed in, past a paywall).
+  - "Save link to Stash" in a link's right-click menu saves that link.
+  - YouTube links go to Watch. A tick on the button and a "Saved to Stash" note on the page confirm the save.
+- **Permissions:** `activeTab`, `scripting`, `nativeMessaging` and `contextMenus`. There are no host permissions, so it reads a page only when you click.
+- **How saves reach Stash:**
+  - The extension sends the page to `StashChromeHost`, a small sandboxed helper inside Stash.app (`ChromeHost/`, in `Contents/Helpers`), using Chrome's native messaging.
+  - The helper leaves the save in the App Group's `PendingSaves` folder, as the Safari extension does. The app brings it in at once, or the next time it opens.
+  - Pages over 8 MB are saved by address, and the app loads them itself.
+- **Without the helper:** if Stash's helper isn't connected, the extension opens `stash://save?url=…`. The app saves the address (without the page), after Chrome asks once whether to open Stash. That's the only thing the `stash:` scheme does, and only for web addresses.
+
+**Setting it up:**
+
+1. In Chrome, open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and choose `native/ChromeExtension`.
+   - The `key` in its manifest gives it a fixed id (`agejkapccngncekihpcdhpcfkgkinooo`), which the helper allows.
+   - Pin it from the puzzle-piece menu so the button is in the toolbar.
+2. In Stash, open Settings › Chrome › **Connect Chrome…**. Stash then knows where to tell Chrome its helper is.
+   - Choose `~/Library/Application Support/Google/Chrome/NativeMessagingHosts`, or the Chrome folder itself, and Stash makes the folder inside it.
+   - Stash is sandboxed, so it asks once. It remembers the folder and keeps the file (`com.nigeldunckley.stash.json`) pointing at the copy of Stash you last opened.
+   - That means a Debug build from Xcode points it at its own copy. Open the copy you want Chrome to use last.
+3. Click the Stash button on any page.
+
+Publishing the extension privately on the Chrome Web Store (unlisted, or limited to testers) is optional later. It would install without Developer mode, and its id would then be the Web Store's, which `ChromeConnection.extensionID` would need to match.
+
+The helper needs the App Group in its signing profile, like the app and the other extensions. In Xcode, the ChromeHost target's Signing & Capabilities needs App Groups with `group.com.nigeldunckley.stash`. Without it, the helper can't write the save and the extension shows "Stash couldn't save this page". Chrome logs the reason from the helper's standard error.
+
 ### Paused until later phases
 
 - YouTube (Phase 4): importing subscriptions, searching for channels, looking up @handles,
