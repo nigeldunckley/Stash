@@ -20,6 +20,9 @@ final class FeedFetcher {
     return "Stash/\(version) (\(platform); feed reader)"
   }()
 
+  /// Videos this run found, announced when it finishes (if notifications are on).
+  private var foundVideos: [NotificationContent.NewVideo] = []
+
   private(set) var lastRun: Date?
   private(set) var isRunning = false
   private var current: Task<Summary, Never>?
@@ -56,6 +59,9 @@ final class FeedFetcher {
     // Videos waiting for YouTube's made-for-kids, embeddable and length checks, when there's a key.
     Task { await YouTubeVideoChecks.run() }
     LibraryChanges.shared.publish()
+    let videos = foundVideos
+    foundVideos = []
+    if !videos.isEmpty { await Notifier.shared.announce(videos) }
     return summary
   }
 
@@ -164,6 +170,7 @@ final class FeedFetcher {
     let siteName = subscription.name.isEmpty ? feed.title : subscription.name
     var added = 0
     var seen: Set<String> = []
+    let fetchedBefore = subscription.lastFetchedAt != nil
     for entry in feed.entries {
       guard let link = entry.link else { continue }
       if subscription.hideShortVideos && entry.isShort { continue }
@@ -225,6 +232,9 @@ final class FeedFetcher {
       }
       store.context.insert(item)
       added += 1
+      if isVideo, NotificationContent.shouldAnnounce(published: published, isShort: entry.isShort, channelWasFetchedBefore: fetchedBefore) {
+        foundVideos.append(.init(title: item.title, channel: siteName ?? "YouTube"))
+      }
     }
     return added
   }

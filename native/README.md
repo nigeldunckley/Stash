@@ -295,6 +295,22 @@ did. Stash ships with no key. Channel feeds (new videos) never need one.
    **iOS**, bundle id `com.nigeldunckley.stash`. Put its client id (ending
    `.apps.googleusercontent.com`) in `Secrets.xcconfig` as `GOOGLE_CLIENT_ID`, or in Settings › YouTube. The same id works on the Mac.
 
+### Notifications
+
+Local notifications, so there's no server and no push. Both are off until you turn them on in
+Settings › Notifications (per device); the system asks for permission the first time.
+
+- **The Edition is out:** a weekly `UNCalendarNotificationTrigger` on the issue's day and hour
+  (Settings › The Edition). The system repeats it, so it arrives with Stash closed. It's rescheduled
+  whenever the day or hour changes. Tapping it opens the issue.
+- **New videos:** after a feed run, videos it found are announced together
+  (`Store/Notifications/NotificationContent.swift`): one by channel name, several as a count.
+  Not announced: Shorts, videos older than three days, and a channel's first fetch (so following
+  a channel or importing many doesn't announce a back catalogue). Tapping it opens Watch.
+  It only fires when a run happens: on the Mac while Stash is open, on iPhone and iPad when iOS
+  lets the background refresh run.
+- Banners don't show while Stash is the frontmost app.
+
 ### Paused until later phases
 
 - The Edition's notifications (Phase 5), and Discover's suggestions (later). Discover says it's coming
