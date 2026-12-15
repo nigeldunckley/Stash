@@ -23,6 +23,7 @@ final class EditionModel {
   func refresh() async {
     now = .now
     if let fresh = try? await EditionStore.load() { state = fresh }
+    if let state { await Notifier.shared.syncEdition(day: state.day, hour: state.hour) }
   }
 
   /// Makes this week's issue if it's out and nobody has made it yet.

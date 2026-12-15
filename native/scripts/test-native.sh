@@ -49,5 +49,9 @@ swiftc -swift-version 5 -parse-as-library \
   native/Stash/Store/Articles/PDFStore.swift native/Tests/PDFRegression.swift \
   -o "$stash_test_dir/pdf-regression"
 "$stash_test_dir/pdf-regression"
+swiftc -swift-version 5 -parse-as-library \
+  native/Stash/Store/Notifications/NotificationContent.swift native/Tests/NotificationRegression.swift \
+  -o "$stash_test_dir/notification-regression"
+"$stash_test_dir/notification-regression"
 node native/Tests/reader-bridge.cjs
 node native/Tests/player-captions.cjs

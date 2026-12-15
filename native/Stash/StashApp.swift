@@ -30,6 +30,8 @@ struct StashApp: App {
     #endif
     // Changes from other devices refresh open lists, as local changes do.
     StashStore.onRemoteChange = { LibraryChanges.shared.publish() }
+    // Taps on The Edition and new-video notifications.
+    Notifier.shared.start()
     _ = StashStore.shared
   }
 
