@@ -132,11 +132,27 @@ struct StashApp: App {
           .keyboardShortcut("[", modifiers: .command)
         Button("Forward") { NotificationCenter.default.post(name: .stashForward, object: nil) }
           .keyboardShortcut("]", modifiers: .command)
+        Divider()
+        GoCommands()
       }
       CommandGroup(replacing: .sidebar) {
         Button(sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { sidebarHidden.toggle() }
           .keyboardShortcut("s", modifiers: [.control, .command])
       }
+    }
+    #endif
+    #if os(iOS)
+    // The iPadOS menu bar (and the ⌘ overlay on a hardware keyboard) lists these.
+    .commands {
+      CommandGroup(replacing: .newItem) {
+        Button("Save a Link…") { NotificationCenter.default.post(name: .stashCapture, object: nil) }
+          .keyboardShortcut("n", modifiers: .command)
+      }
+      CommandGroup(replacing: .appSettings) {
+        Button("Settings…") { NotificationCenter.default.post(name: .stashOpenSettings, object: nil) }
+          .keyboardShortcut(",", modifiers: .command)
+      }
+      CommandMenu("Go") { GoCommands() }
     }
     #endif
   }
@@ -153,5 +169,19 @@ struct StashApp: App {
 struct RootView: View {
   var body: some View {
     MainView()
+  }
+}
+
+/// Go › Home, Feeds, Saved and Latest videos, on ⌘1 to ⌘4.
+private struct GoCommands: View {
+  var body: some View {
+    Button("Home") { go(.home) }.keyboardShortcut("1", modifiers: .command)
+    Button("Feeds") { go(.feeds) }.keyboardShortcut("2", modifiers: .command)
+    Button("Saved") { go(.saved) }.keyboardShortcut("3", modifiers: .command)
+    Button("Latest Videos") { go(.channels) }.keyboardShortcut("4", modifiers: .command)
+  }
+
+  private func go(_ section: AppSection) {
+    NotificationCenter.default.post(name: .stashGo, object: section.key)
   }
 }
