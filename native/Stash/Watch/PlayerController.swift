@@ -23,7 +23,7 @@ final class PlayerController: NSObject {
 
   private(set) var item: LibraryItem?
   /// Where the video is showing now.
-  var host: PlayerHost = .none
+  var host: PlayerHost = .none { didSet { nowPlaying?.update() } }
   /// The player screen in sight, if any, which the video goes back to from the floating window.
   private(set) var screenID: UUID?
   private(set) var time: Double = 0
@@ -49,6 +49,8 @@ final class PlayerController: NSObject {
   @ObservationIgnored private var pageLoaded = false
   /// YouTube's own frame inside the player page, where picture in picture has to be asked for.
   @ObservationIgnored private var videoFrame: WKFrameInfo?
+  /// The Lock Screen, Control Center, AirPods and media keys.
+  @ObservationIgnored private var nowPlaying: NowPlaying?
 
   static let speeds: [Double] = [1, 1.25, 1.5, 1.75, 2]
   private static let origin = "https://www.youtube-nocookie.com"
@@ -74,6 +76,7 @@ final class PlayerController: NSObject {
     controller.add(PlayerMessages(self), name: "player")
     webView.navigationDelegate = self
     webView.isInspectable = true
+    nowPlaying = NowPlaying(player: self)
     #if os(iOS)
     webView.scrollView.isScrollEnabled = false
     webView.isOpaque = false
@@ -246,6 +249,7 @@ final class PlayerController: NSObject {
         if state == 0 { ended() }
       }
       progressChanged()
+      nowPlaying?.update()
     default:
       break
     }

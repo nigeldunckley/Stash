@@ -151,9 +151,8 @@ struct MainView: View {
     .overlay(alignment: wide ? .bottomTrailing : .bottom) {
       if player.host == .mini {
         MiniPlayer(onExpand: { showingPlayer = true })
-          .frame(maxWidth: wide ? 460 : nil)
-          .padding(.horizontal, wide ? 20 : 10)
-          .padding(.bottom, wide ? 20 : 58)
+          .frame(maxWidth: 460)
+          .padding(20)
           .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
       }
     }
