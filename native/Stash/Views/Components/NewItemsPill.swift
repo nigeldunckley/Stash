@@ -21,7 +21,7 @@ struct NewItemsPill: View {
         .foregroundStyle(Color.stOnAccent)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .stashGlass(in: Capsule(), tint: .stAccent, interactive: true, fallback: .stAccent, border: false, shadow: 8)
+        .glassEffect(.regular.tint(.stAccent).interactive(), in: Capsule())
         .contentShape(Capsule())
       }
       .buttonStyle(.plain)

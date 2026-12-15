@@ -191,7 +191,7 @@ struct EditionView: View {
     let day = EditionSchedule.at(edition.date, hour: 12)
     return VStack(alignment: .leading, spacing: 8) {
       Rectangle().fill(Color.stInk).frame(height: 2)
-      (Text("The Edition") + Text(".").foregroundStyle(Color.stAccent))
+      Text("The Edition\(Text(".").foregroundStyle(Color.stAccent))")
         .font(.ui(44, .bold, relativeTo: .largeTitle))
         .tracking(-2)
         .foregroundStyle(Color.stInk)

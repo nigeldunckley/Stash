@@ -143,9 +143,7 @@ struct ReaderScreen: View {
     .foregroundStyle(Color.stInk)
     .padding(.horizontal, 10)
     .padding(.vertical, 5)
-    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
-    .overlay(RoundedRectangle(cornerRadius: 25, style: .continuous).strokeBorder(Color.stLine, lineWidth: 1))
-    .shadow(color: .black.opacity(0.3), radius: 14, y: 7)
+    .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
     .padding(.horizontal, 16)
     .padding(.bottom, 6)
   }

@@ -507,7 +507,8 @@ struct PageRow<Content: View>: View {
     }
     .onAppear { visit(selection) }
     .onChange(of: selection) { _, page in visit(page) }
-    .safeAreaInset(edge: .top, spacing: 0) {
+    // The pages scroll under the row, which takes the system's scroll edge effect.
+    .safeAreaBar(edge: .top, spacing: 0) {
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 8) {
           primaryPages
@@ -521,7 +522,6 @@ struct PageRow<Content: View>: View {
       }
       .padding(.horizontal, 16)
       .padding(.vertical, 6)
-      .background(.bar)
     }
   }
 

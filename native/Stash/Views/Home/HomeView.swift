@@ -860,7 +860,7 @@ struct HomeView: View {
   private func homeMasthead(showActions: Bool) -> some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(alignment: .center) {
-        (Text("Home") + Text(".").foregroundColor(Color.stAccent))
+        Text("Home\(Text(".").foregroundStyle(Color.stAccent))")
           .font(.ui(showActions ? 42 : 39, .semibold, relativeTo: .largeTitle))
           .tracking(-1.3)
           .foregroundStyle(Color.stInk)
@@ -966,7 +966,7 @@ struct HomeView: View {
     if article != nil || video != nil {
       if UIDevice.current.userInterfaceIdiom == .phone || contentWidth < 760 {
         VStack(alignment: .leading, spacing: 16) {
-          (Text("Pick up ").foregroundColor(Color.stInk) + Text("where you left off").foregroundColor(Color.stMuted))
+          Text("Pick up \(Text("where you left off").foregroundStyle(Color.stMuted))").foregroundStyle(Color.stInk)
             .font(.ui(16, .semibold))
           if let article {
             continuationRow(article, watching: false)
@@ -1077,7 +1077,7 @@ struct HomeView: View {
           : AnyLayout(HStackLayout(spacing: 18))
         layout {
           VStack(alignment: .leading, spacing: 4) {
-            (Text("The Edition") + Text(".").foregroundStyle(Color.stAccent))
+            Text("The Edition\(Text(".").foregroundStyle(Color.stAccent))")
               .font(.ui(20, .bold, relativeTo: .title3))
               .tracking(-0.8)
             if let current = edition.current {
