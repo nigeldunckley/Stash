@@ -50,7 +50,8 @@ enum AppPreview {
       item.wordsCount = video ? 5645 : 1880
       item.progressPercent = [0, 6].contains(index) ? 35 : 0
       item.progressAnchorIndex = index == 6 ? 420 : 0
-      item.summary = ""
+      // Videos carry chapters, so the player's scrubber shows its chapter gaps.
+      item.summary = video ? "A short walk round the park.\n\n0:00 Arriving\n2:40 The lake\n7:15 The bandstand\n12:30 The café\n18:05 Heading home" : ""
       if !video { item.content = content }
       context.insert(item)
     }
