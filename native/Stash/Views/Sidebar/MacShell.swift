@@ -9,6 +9,7 @@ struct MacShell: View {
   let collections: [WatchCollection]
 
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.openSettings) private var openSettings
   @Environment(PlayerController.self) private var player
   @AppStorage("sidebarHidden") private var sidebarHidden = false
   @SceneStorage("readerFocus") private var readerFocus = false
@@ -99,7 +100,7 @@ struct MacShell: View {
     .onReceive(NotificationCenter.default.publisher(for: .stashCapture)) { _ in
       capturing = true
     }
-    .onReceive(NotificationCenter.default.publisher(for: .stashOpenSettings)) { _ in section = .settings }
+    .onReceive(NotificationCenter.default.publisher(for: .stashOpenSettings)) { _ in openSettings() }
     .onReceive(NotificationCenter.default.publisher(for: .stashGo)) { note in
       if let key = note.object as? String { section = AppSection(key: key) }
     }
@@ -119,7 +120,9 @@ struct MacShell: View {
     }
     .onAppear { if floating == nil { floating = FloatingPlayer(player: player) } }
     .onAppear { visit(section); navigator.record(section) }
-    .onChange(of: section) { _, value in
+    .onChange(of: section) { old, value in
+      // Settings is its own window now, not a page.
+      if value == .settings { section = old == .settings ? .home : old; openSettings(); return }
       readerFocus = false
       showingPlayer = false
       visit(value)

@@ -110,10 +110,6 @@ struct StashApp: App {
         Button("Save a Link…") { NotificationCenter.default.post(name: .stashCapture, object: nil) }
           .keyboardShortcut("n", modifiers: .command)
       }
-      CommandGroup(replacing: .appSettings) {
-        Button("Settings…") { NotificationCenter.default.post(name: .stashOpenSettings, object: nil) }
-          .keyboardShortcut(",", modifiers: .command)
-      }
       CommandGroup(after: .windowArrangement) {
         Button("Float Video on Top") { NotificationCenter.default.post(name: .stashPopOut, object: nil) }
           .keyboardShortcut("p", modifiers: [.option, .command])
@@ -164,6 +160,16 @@ struct StashApp: App {
         Button("Listen") { NotificationCenter.default.post(name: .stashListen, object: nil) }
           .keyboardShortcut("l", modifiers: [.option, .command])
       }
+    }
+    #endif
+    #if os(macOS)
+    // Stash › Settings… (⌘,): its own window, with a pane for each part of the app.
+    Settings {
+      SettingsView()
+        .environment(session)
+        .environment(player)
+        .environment(edition)
+        .tint(.stAccent)
     }
     #endif
   }

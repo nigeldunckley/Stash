@@ -90,7 +90,7 @@ struct MainView: View {
         if restored == .edition || restored == .settings { section = .home } else { go(restored) }
         if wide { fitSections() }
         #else
-        section = restored == .edition && !edition.isOut ? .home : restored
+        section = (restored == .edition && !edition.isOut) || restored == .settings ? .home : restored
         #endif
       }
       .onChange(of: section) { _, value in storedSection = value.key }

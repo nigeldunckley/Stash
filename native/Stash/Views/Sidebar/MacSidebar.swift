@@ -52,13 +52,13 @@ struct MacSidebar: View {
     .listStyle(.sidebar)
     .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      Button { select(.settings) } label: {
+      SettingsLink {
         Label("Settings", systemImage: "gearshape")
           .frame(maxWidth: .infinity, alignment: .leading)
           .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .foregroundStyle(section == .settings ? Color.primary : Color.secondary)
+      .foregroundStyle(Color.secondary)
       .padding(.horizontal, 18)
       .padding(.vertical, 12)
       .help("Settings (⌘,)")
