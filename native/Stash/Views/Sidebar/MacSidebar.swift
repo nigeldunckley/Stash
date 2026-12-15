@@ -22,24 +22,20 @@ struct MacSidebar: View {
     List(selection: selection) {
       row("Home", "house", .home)
       if edition.isOut {
-        row("The Edition", "newspaper", .edition)
-          .badge(edition.isFresh ? Text("New") : nil)
+        row("The Edition", "newspaper", .edition, badge: edition.isFresh ? Text("New") : nil)
       }
 
       Section("Read", isExpanded: $readOpen) {
-        row("Feeds", "dot.radiowaves.up.forward", .feeds)
-          .badge(feedsCount ?? 0)
+        row("Feeds", "dot.radiowaves.up.forward", .feeds, badge: count(feedsCount))
         row("Saved", "bookmark", .saved, landing: .saved)
         row("Highlights", "highlighter", .highlights)
-        row("Discover", "safari", .discover)
-          .badge(discoverCount.flatMap { $0 > 0 ? Text("\($0) new") : nil })
+        row("Discover", "safari", .discover, badge: discoverCount.flatMap { $0 > 0 ? Text("\($0) new") : nil })
         row("Archive", "archivebox", .archive, landing: .archived)
         row("Trash", "trash", .trash, landing: .trashed)
       }
 
       Section("Watch", isExpanded: $watchOpen) {
-        row("Latest", "play.rectangle", .channels)
-          .badge(channelsCount ?? 0)
+        row("Latest", "play.rectangle", .channels, badge: count(channelsCount))
         row("Saved", "bookmark", .savedVideos, landing: .savedVideo)
         ForEach(collections) { collection in
           Label {
@@ -85,9 +81,16 @@ struct MacSidebar: View {
     }
   }
 
+  /// A count as a badge, or none when there's nothing new.
+  private func count(_ value: Int?) -> Text? {
+    guard let value, value > 0 else { return nil }
+    return Text(value, format: .number)
+  }
+
   /// A sidebar row. `landing` marks the icon as where saves, archives and deletes fly to.
+  /// The badge goes on before the tag: a row whose tag sits under `.badge` can't be selected.
   @ViewBuilder
-  private func row(_ title: String, _ symbol: String, _ target: AppSection, landing: MomentKind? = nil) -> some View {
+  private func row(_ title: String, _ symbol: String, _ target: AppSection, landing: MomentKind? = nil, badge: Text? = nil) -> some View {
     Label {
       HStack {
         Text(title)
@@ -97,6 +100,7 @@ struct MacSidebar: View {
       Image(systemName: symbol)
         .background { if let landing { Color.clear.momentTarget(landing) } }
     }
+    .badge(badge)
     .tag(target)
   }
 }
