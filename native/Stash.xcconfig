@@ -1,0 +1,12 @@
+// Settings for the Stash app target. Keys that mustn't reach the public repository live in
+// Secrets.xcconfig beside this file, which git ignores. Without it, the app builds with no
+// built-in keys and Settings › YouTube asks for them instead.
+//
+// Secrets.xcconfig:
+//   YOUTUBE_API_KEY = <your YouTube Data API v3 key>
+//   GOOGLE_CLIENT_ID = <optional: an iOS OAuth client id, ….apps.googleusercontent.com>
+
+YOUTUBE_API_KEY =
+GOOGLE_CLIENT_ID =
+
+#include? "Secrets.xcconfig"

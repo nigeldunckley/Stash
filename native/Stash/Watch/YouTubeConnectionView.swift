@@ -33,30 +33,38 @@ struct YouTubeConnectionView: View {
 
   private var settings: some View {
     SettingsGroup("YouTube", footer: message ?? help) {
-      SettingsRow("API key") {
-        HStack(spacing: 10) {
-          SecureField("Paste your key", text: $apiKey)
-            .textFieldStyle(.roundedBorder)
-            .frame(minWidth: 120, maxWidth: 240)
-            .onSubmit(saveKey)
-          Button(hasKey && apiKey == YouTubeKeys.apiKey ? "Saved" : "Save", action: saveKey)
-            .buttonStyle(.text)
-            .disabled(apiKey == (YouTubeKeys.apiKey ?? ""))
+      if YouTubeKeys.builtIn.apiKey != nil {
+        SettingsRow("API key") { builtInLabel }
+      } else {
+        SettingsRow("API key") {
+          HStack(spacing: 10) {
+            SecureField("Paste your key", text: $apiKey)
+              .textFieldStyle(.roundedBorder)
+              .frame(minWidth: 120, maxWidth: 240)
+              .onSubmit(saveKey)
+            Button(hasKey && apiKey == YouTubeKeys.enteredAPIKey ? "Saved" : "Save", action: saveKey)
+              .buttonStyle(.text)
+              .disabled(apiKey == (YouTubeKeys.enteredAPIKey ?? ""))
+          }
         }
       }
-      SettingsRow("OAuth client id") {
-        HStack(spacing: 10) {
-          TextField("….apps.googleusercontent.com", text: $clientID)
-            .textFieldStyle(.roundedBorder)
-            .autocorrectionDisabled()
-            #if os(iOS)
-            .textInputAutocapitalization(.never)
-            #endif
-            .frame(minWidth: 120, maxWidth: 240)
-            .onSubmit(saveClient)
-          Button(hasClient && clientID == YouTubeKeys.clientID ? "Saved" : "Save", action: saveClient)
-            .buttonStyle(.text)
-            .disabled(clientID == (YouTubeKeys.clientID ?? ""))
+      if YouTubeKeys.builtIn.clientID != nil {
+        SettingsRow("OAuth client id") { builtInLabel }
+      } else {
+        SettingsRow("OAuth client id") {
+          HStack(spacing: 10) {
+            TextField("….apps.googleusercontent.com", text: $clientID)
+              .textFieldStyle(.roundedBorder)
+              .autocorrectionDisabled()
+              #if os(iOS)
+              .textInputAutocapitalization(.never)
+              #endif
+              .frame(minWidth: 120, maxWidth: 240)
+              .onSubmit(saveClient)
+            Button(hasClient && clientID == YouTubeKeys.enteredClientID ? "Saved" : "Save", action: saveClient)
+              .buttonStyle(.text)
+              .disabled(clientID == (YouTubeKeys.enteredClientID ?? ""))
+          }
         }
       }
       SettingsRow("Import your subscriptions") {
@@ -70,6 +78,10 @@ struct YouTubeConnectionView: View {
         Button("Choose file…") { importingTakeout = true }.buttonStyle(.text).disabled(busy)
       }
     }
+  }
+
+  private var builtInLabel: some View {
+    Text("Built into this app").font(.ui(13)).foregroundStyle(Color.stMuted)
   }
 
   private var help: String {
@@ -110,10 +122,10 @@ struct YouTubeConnectionView: View {
   // MARK: Doing things
 
   private func load() {
-    apiKey = YouTubeKeys.apiKey ?? ""
-    clientID = YouTubeKeys.clientID ?? ""
-    hasKey = !apiKey.isEmpty
-    hasClient = !clientID.isEmpty
+    apiKey = YouTubeKeys.enteredAPIKey ?? ""
+    clientID = YouTubeKeys.enteredClientID ?? ""
+    hasKey = YouTubeAPI.hasKey
+    hasClient = YouTubeKeys.clientID != nil
   }
 
   private func saveKey() {

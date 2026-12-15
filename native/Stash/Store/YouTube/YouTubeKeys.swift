@@ -1,21 +1,33 @@
 import Foundation
 import Security
 
-/// Your YouTube Data API key and Google OAuth client id, kept in the Keychain and synced to
-/// your other devices by iCloud Keychain, so they're entered once. They're yours: Stash ships
-/// with neither.
+/// Your YouTube Data API key and Google OAuth client id. A build made with Secrets.xcconfig
+/// (see Stash.xcconfig) has them built in. One entered in Settings › YouTube is kept in the
+/// Keychain, synced by iCloud Keychain, and wins over the built-in one.
 enum YouTubeKeys {
   private static let service = "com.nigeldunckley.stash.youtube"
 
   static var apiKey: String? {
-    get { read("apiKey") }
+    get { read("apiKey") ?? builtIn.apiKey }
     set { write("apiKey", newValue) }
   }
 
   /// An "iOS" OAuth client id from Google Cloud, used to sign in for importing subscriptions.
   static var clientID: String? {
-    get { read("clientID") }
+    get { read("clientID") ?? builtIn.clientID }
     set { write("clientID", newValue) }
+  }
+
+  /// The ones in Settings, not counting the built-in ones.
+  static var enteredAPIKey: String? { read("apiKey") }
+  static var enteredClientID: String? { read("clientID") }
+
+  static let builtIn = (apiKey: infoValue("YouTubeAPIKey"), clientID: infoValue("GoogleClientID"))
+
+  private static func infoValue(_ key: String) -> String? {
+    guard let value = (Bundle.main.object(forInfoDictionaryKey: key) as? String)?.trimmingCharacters(in: .whitespaces),
+          !value.isEmpty, !value.hasPrefix("$(") else { return nil }
+    return value
   }
 
   private static func query(_ account: String) -> [String: Any] {
