@@ -11,7 +11,7 @@ struct StashApp: App {
   /// The Edition's state, so the sidebar knows when an issue is out.
   @State private var edition = EditionModel()
   #if os(iOS)
-  @AppStorage("mobileAppearance") private var mobileAppearance = "dark"
+  @AppStorage("mobileAppearance") private var mobileAppearance = "system"
   #endif
   #if os(macOS)
   /// The feed timer, and opening at login, outlive the window.
@@ -46,6 +46,8 @@ struct StashApp: App {
         .font(.stBody)
         .foregroundStyle(Color.stInk)
         .tint(.stAccent)
+        // Content scrolls under the system's glass bars, fading softly at their edge.
+        .scrollEdgeEffectStyle(.soft, for: .all)
         #if os(iOS)
         .preferredColorScheme(mobileAppearance == "system" ? nil : mobileAppearance == "light" ? .light : .dark)
         #endif

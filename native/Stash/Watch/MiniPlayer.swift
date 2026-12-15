@@ -156,7 +156,7 @@ struct MiniPlayer: View {
       .padding(8)
       progress.padding(.horizontal, 8).padding(.bottom, 6)
     }
-    .stashGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous), interactive: true)
+    .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     .contentShape(Rectangle())
     .onTapGesture(perform: onExpand)

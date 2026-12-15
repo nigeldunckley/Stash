@@ -97,7 +97,7 @@ struct WireRow: View {
   private var headline: some View {
     let title = item.title
     let shown = typed.map { String(title.prefix($0)) } ?? title
-    return (Text(shown) + Text(typed != nil ? "▍" : "").foregroundColor(Color.stAccent))
+    return Text("\(shown)\(Text(typed != nil ? "▍" : "").foregroundStyle(Color.stAccent))")
       .font(.reading(16, .medium, relativeTo: .body))
       .foregroundStyle(Color.stInk)
       .lineLimit(2)

@@ -9,7 +9,7 @@ struct SettingsView: View {
   @AppStorage("watchOnLeave") private var onLeave = "mini"
   @AppStorage("watchOnSwitch") private var onSwitch = "float"
   #if os(iOS)
-  @AppStorage("mobileAppearance") private var mobileAppearance = "dark"
+  @AppStorage("mobileAppearance") private var mobileAppearance = "system"
   #endif
   /// Kept with your account (watch.hideShorts), so the server leaves Shorts out everywhere.
   @State private var hideShorts = true
@@ -126,9 +126,9 @@ struct SettingsView: View {
             #if os(iOS)
             SettingsRow("Appearance") {
               Picker("Appearance", selection: $mobileAppearance) {
-                Text("Dark").tag("dark")
-                Text("Light").tag("light")
                 Text("System").tag("system")
+                Text("Light").tag("light")
+                Text("Dark").tag("dark")
               }
               .settingsPicker()
             }

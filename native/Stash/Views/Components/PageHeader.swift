@@ -111,12 +111,12 @@ struct StashPage<Trailing: View>: ViewModifier {
     .toolbar(removing: .title)
     #else
     content
-      .safeAreaInset(edge: .top, spacing: 0) {
+      // A bar the page scrolls under, with the system's scroll edge effect rather than a fill.
+      .safeAreaBar(edge: .top, spacing: 0) {
         if let folio {
           FolioView(content: folio)
             .padding(.horizontal, PageLayout.gutter)
             .padding(.vertical, 6)
-            .background(Color.stPage)
         }
       }
       .background(Color.stPage)
@@ -135,20 +135,16 @@ struct StashPage<Trailing: View>: ViewModifier {
 }
 
 #if os(iOS)
-/// The count ("12 unseen") under the title in the navigation bar, where iOS 26 has room for it.
+/// The count ("12 unseen") under the title in the navigation bar.
 private struct PageSubtitle: ViewModifier {
   let text: String?
 
   func body(content: Content) -> some View {
-    #if compiler(>=6.2)
-    if #available(iOS 26.0, *), let text {
+    if let text {
       content.navigationSubtitle(text)
     } else {
       content
     }
-    #else
-    content
-    #endif
   }
 }
 #endif

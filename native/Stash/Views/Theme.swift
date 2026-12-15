@@ -90,6 +90,10 @@ enum Radius {
 
 /// Stash's three typefaces, bundled in Fonts/: Geist for the interface, Geist Mono for details
 /// and Newsreader for titles and reading. On iPhone they grow with Dynamic Type.
+///
+/// They're for content: pages, rows, the reader and the player. The system's own chrome
+/// (navigation titles, tab labels, toolbar buttons, segmented controls) keeps the system font,
+/// so it renders as Liquid Glass expects.
 extension Font {
   /// Interface text: buttons, labels, sources.
   static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
@@ -183,32 +187,7 @@ enum StashFonts {
       guard name.hasPrefix("Geist") || name.hasPrefix("Newsreader") else { continue }
       CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
     }
-    #if os(iOS)
-    styleSystemBars()
-    #endif
   }
-
-  #if os(iOS)
-  /// Navigation titles and tab labels are drawn by UIKit, so they're given Geist here.
-  private static func styleSystemBars() {
-    func geist(_ name: String, _ size: CGFloat, _ style: UIFont.TextStyle) -> UIFont? {
-      UIFont(name: name, size: size).map { UIFontMetrics(forTextStyle: style).scaledFont(for: $0) }
-    }
-    let bar = UINavigationBar.appearance()
-    if let title = geist("Geist-SemiBold", 17, .headline) {
-      bar.titleTextAttributes = [.font: title]
-    }
-    if let large = geist("Geist-SemiBold", 32, .largeTitle) {
-      bar.largeTitleTextAttributes = [.font: large, .kern: -0.9]
-    }
-    if let tab = geist("Geist-Medium", 10, .caption2) {
-      UITabBarItem.appearance().setTitleTextAttributes([.font: tab], for: .normal)
-    }
-    if let segment = geist("Geist-Medium", 13, .subheadline) {
-      UISegmentedControl.appearance().setTitleTextAttributes([.font: segment], for: .normal)
-    }
-  }
-  #endif
 }
 
 extension Text {

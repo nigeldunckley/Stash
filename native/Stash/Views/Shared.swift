@@ -168,7 +168,7 @@ struct ToastOverlay: ViewModifier {
           .padding(.horizontal, 14)
           .padding(.vertical, 9)
           .foregroundStyle(Color.stInk)
-          .stashGlass(in: RoundedRectangle(cornerRadius: Radius.item, style: .continuous), shadow: 16)
+          .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Radius.item, style: .continuous))
           .padding(.bottom, 16)
           .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
       }
