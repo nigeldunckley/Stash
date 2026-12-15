@@ -163,6 +163,20 @@ struct StashApp: App {
     }
     #endif
     #if os(macOS)
+    // An article in a window of its own (a row's menu: Open in New Window).
+    WindowGroup("Article", id: "item", for: String.self) { $id in
+      ItemWindow(id: id)
+        .environment(session)
+        .environment(player)
+        .environment(edition)
+        .font(.stBody)
+        .foregroundStyle(Color.stInk)
+        .tint(.stAccent)
+    }
+    .defaultSize(width: 780, height: 900)
+    .handlesExternalEvents(matching: [])
+    #endif
+    #if os(macOS)
     // Stash › Settings… (⌘,): its own window, with a pane for each part of the app.
     Settings {
       SettingsView()

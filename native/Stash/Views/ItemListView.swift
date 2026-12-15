@@ -443,6 +443,7 @@ struct ItemListView<Tools: View>: View {
         listFocused = true
         selection = item
       }
+      .itemDrag(item)
       #else
       Button { selection = item; open(item) } label: {
         WireRow(
@@ -467,6 +468,7 @@ struct ItemListView<Tools: View>: View {
       selected: selection?.id == item.id, divider: item.id != list.visibleItems.last?.id
     )
     .onTapGesture { listFocused = true; selection = item }
+    .itemDrag(item)
     .accessibilityElement(children: .combine)
     .accessibilityRepresentation {
       Button { listFocused = true; selection = item } label: {

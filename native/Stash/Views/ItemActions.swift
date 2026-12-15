@@ -181,6 +181,10 @@ extension View {
           Label(action.title(for: item), systemImage: action.systemImage)
         }
       }
+      #if os(macOS)
+      Divider()
+      OpenInWindowButton(item: item)
+      #endif
       if let url = item.originalURL {
         Divider()
         ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
