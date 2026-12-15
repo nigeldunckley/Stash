@@ -11,6 +11,8 @@ struct PendingSave: Codable, Equatable, Sendable {
   var url: String
   var title: String?
   var note: String?
+  /// The Watch collection to file a video under, picked in the Share sheet.
+  var collectionId: String? = nil
   var savedAt: Date
   /// Whether the page's HTML was left beside it (`<id>.html`).
   var hasHTML: Bool
@@ -26,14 +28,14 @@ enum PendingSaves {
 
   /// Leaves a save for the app. Answers the save, or throws if the address isn't a web page.
   @discardableResult
-  static func add(url: String, html: String? = nil, title: String? = nil, note: String? = nil, in root: URL? = AppGroup.supportFolder) throws -> PendingSave {
+  static func add(url: String, html: String? = nil, title: String? = nil, note: String? = nil, collectionId: String? = nil, in root: URL? = AppGroup.supportFolder) throws -> PendingSave {
     let address = YouTubeLink.canonical(try LinkValidation.url(url).absoluteString)
     guard let folder = folder(in: root) else { throw CocoaError(.fileNoSuchFile) }
     let trimmedNote = note?.trimmingCharacters(in: .whitespacesAndNewlines)
     let page = html.flatMap { $0.isEmpty ? nil : $0 }
     let save = PendingSave(
       id: UUID().uuidString.lowercased(), url: address, title: title,
-      note: trimmedNote?.isEmpty == false ? trimmedNote : nil, savedAt: .now, hasHTML: page != nil && !YouTubeLink.isVideo(address))
+      note: trimmedNote?.isEmpty == false ? trimmedNote : nil, collectionId: collectionId, savedAt: .now, hasHTML: page != nil && !YouTubeLink.isVideo(address))
     if save.hasHTML, let page {
       try Data(page.utf8).write(to: folder.appending(path: "\(save.id).html"), options: .atomic)
     }
@@ -64,5 +66,27 @@ enum PendingSaves {
     guard let folder = folder(in: root) else { return }
     try? FileManager.default.removeItem(at: folder.appending(path: "\(save.id).json"))
     try? FileManager.default.removeItem(at: folder.appending(path: "\(save.id).html"))
+  }
+}
+
+/// The Watch collections, copied into the App Group by the app so the Share sheet can offer them.
+enum ShareCollections {
+  struct Entry: Codable, Equatable, Hashable, Sendable, Identifiable {
+    var id: String
+    var name: String
+    var color: String
+  }
+
+  static func file(in root: URL?) -> URL? { root?.appending(path: "Collections.json") }
+
+  static func write(_ entries: [Entry], in root: URL? = AppGroup.supportFolder) {
+    guard let file = file(in: root), let data = try? JSONEncoder().encode(entries) else { return }
+    if (try? Data(contentsOf: file)) == data { return }
+    try? data.write(to: file, options: .atomic)
+  }
+
+  static func read(in root: URL? = AppGroup.supportFolder) -> [Entry] {
+    guard let file = file(in: root), let data = try? Data(contentsOf: file) else { return [] }
+    return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
   }
 }

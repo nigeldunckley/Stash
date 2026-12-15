@@ -11,6 +11,8 @@ final class LibraryChanges {
   @ObservationIgnored private var lists: [WeakList] = []
   @ObservationIgnored private var pending: Task<Void, Never>?
   @ObservationIgnored private var progressUpdate: Task<Void, Never>?
+  /// Runs after each change is published (the app copies the Watch collections for the Share sheet).
+  @ObservationIgnored var afterPublish: (() -> Void)?
 
   func beginRemoval(_ id: String) -> Bool { pendingRemovals.insert(id).inserted }
   func endRemoval(_ id: String) { pendingRemovals.remove(id) }
@@ -38,6 +40,7 @@ final class LibraryChanges {
       try? await Task.sleep(for: .milliseconds(250))
       guard !Task.isCancelled else { return }
       revision += 1
+      afterPublish?()
       lists.removeAll { $0.value == nil }
       for list in lists { list.value?.invalidate() }
     }

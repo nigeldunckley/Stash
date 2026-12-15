@@ -41,6 +41,11 @@ final class ArticleQueue {
   func listenForExtensions() {
     guard !listening else { return }
     listening = true
+    if !StashStore.inMemory {
+      let share = { ShareCollections.write(StashStore.shared.collections().map { .init(id: $0.id, name: $0.name, color: $0.color) }) }
+      share()
+      LibraryChanges.shared.afterPublish = share
+    }
     let center = CFNotificationCenterGetDarwinNotifyCenter()
     CFNotificationCenterAddObserver(center, nil, { _, _, _, _, _ in
       Task { @MainActor in ArticleQueue.shared.run() }
@@ -58,6 +63,12 @@ final class ArticleQueue {
       do {
         let id = try Library.store(url: save.url, title: save.title)
         if let html = PendingSaves.html(for: save) { PageCache.write(html, for: id) }
+        if let collection = save.collectionId, StashStore.shared.collection(collection) != nil,
+           let item = StashStore.shared.item(id), item.kind == "video" {
+          item.collectionId = collection
+          item.touch()
+          try StashStore.shared.save()
+        }
         if let note = save.note, let item = StashStore.shared.item(id) {
           let highlight = StoredHighlight(id: UUID().uuidString.lowercased())
           highlight.type = "NOTE"

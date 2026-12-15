@@ -17,7 +17,7 @@ final class ShareViewController: PlatformViewController {
   #if os(macOS)
   override var nibName: NSNib.Name? { nil }
   override func loadView() {
-    view = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 200))
+    view = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 300))
   }
   #endif
 
@@ -35,7 +35,8 @@ final class ShareViewController: PlatformViewController {
       host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
     ])
     #if os(macOS)
-    preferredContentSize = NSSize(width: 380, height: 220)
+    host.sizingOptions = .preferredContentSize
+    preferredContentSize = NSSize(width: 360, height: 300)
     #endif
     Task { await model.load(extensionContext?.inputItems as? [NSExtensionItem] ?? []) }
   }
@@ -58,7 +59,9 @@ typealias HostingController = NSHostingController
 private struct ShareRoot: View {
   @Bindable var model: ShareModel
   var body: some View {
-    ShareView(phase: model.phase, note: $model.note, onSave: { model.save() }, onCancel: { model.close?(true) })
+    ShareView(
+      phase: model.phase, summary: model.summary, collections: model.collections, collection: $model.collection,
+      note: $model.note, onSave: { model.save() }, onCancel: { model.close?(true) })
   }
 }
 
@@ -67,6 +70,9 @@ private struct ShareRoot: View {
 final class ShareModel {
   var phase: ShareView.Phase = .loading
   var note = ""
+  var summary: PageSummary?
+  var collections: [ShareCollections.Entry] = []
+  var collection: String?
   @ObservationIgnored var close: ((Bool) -> Void)?
   @ObservationIgnored private var shared: (url: String, title: String?, html: String?)?
 
@@ -76,17 +82,21 @@ final class ShareModel {
       phase = .failed("There's no web link to save here.")
       return
     }
-    phase = .ready(url: url.absoluteString, isVideo: YouTubeLink.isVideo(url.absoluteString))
+    let isVideo = YouTubeLink.isVideo(url.absoluteString)
+    if isVideo { collections = ShareCollections.read() }
+    phase = .ready(url: url.absoluteString, isVideo: isVideo)
+    summary = await PageSummary.load(url: url, title: shared.title, html: shared.html)
   }
 
   func save() {
     guard let shared else { return }
     do {
-      let save = try PendingSaves.add(url: shared.url, html: shared.html, title: shared.title, note: note)
+      let save = try PendingSaves.add(
+        url: shared.url, html: shared.html, title: summary?.title ?? shared.title, note: note, collectionId: collection)
       AppGroup.postPendingSave()
       phase = .saved(isVideo: YouTubeLink.isVideo(save.url))
       Task {
-        try? await Task.sleep(for: .seconds(0.9))
+        try? await Task.sleep(for: .seconds(1.2))
         close?(false)
       }
     } catch {
