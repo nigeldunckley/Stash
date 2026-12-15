@@ -96,6 +96,9 @@ struct MainView: View {
         #endif
       }
       .onReceive(NotificationCenter.default.publisher(for: .stashBrowseFeeds)) { _ in go(.feeds) }
+      .onReceive(NotificationCenter.default.publisher(for: .stashOpenRoute)) { _ in
+        Task { await openNotificationRoute() }
+      }
       .onChange(of: LibraryChanges.shared.revision) { _, _ in
         Task { collections = (try? await Watch.collections()) ?? collections }
       }
@@ -121,6 +124,8 @@ struct MainView: View {
         #else
         if wide && launchedInto == "edition" && edition.isOut { section = .edition }
         #endif
+        // A notification opened the app: where it points beats where you left off.
+        await openNotificationRoute()
       }
   }
 
@@ -429,6 +434,19 @@ struct MainView: View {
   private var watchPages: [(AppSection, String)] {
     [(AppSection.channels, "Latest"), (AppSection.savedVideos, "Saved")]
       + collections.map { (AppSection.collection($0.id), $0.name) }
+  }
+
+  /// Opens what a tapped notification pointed at: The Edition, or Watch for new videos.
+  private func openNotificationRoute() async {
+    guard let route = Notifier.shared.pendingRoute else { return }
+    Notifier.shared.pendingRoute = nil
+    switch route {
+    case .edition:
+      // The app may have been open since before the issue came out: ask again whether it's out.
+      await edition.refresh()
+      go(edition.isOut ? .edition : .home)
+    case .watch: go(.channels)
+    }
   }
 
   /// Goes to a part of the app. On iPhone, pages inside Read and Watch open their tab.

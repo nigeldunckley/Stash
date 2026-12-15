@@ -22,9 +22,8 @@ enum YouTubeTakeout {
       let id = row[index].trimmingCharacters(in: .whitespaces)
       guard seen.insert(id).inserted else { continue }
       // The title is the last column that isn't the id or an address.
-      let title = row.enumerated().last { offset, value in
-        offset != index && !value.isEmpty && !value.contains("://")
-      }?.element.trimmingCharacters(in: .whitespacesAndNewlines)
+      let titleColumn = row.indices.last { $0 != index && !row[$0].isEmpty && !row[$0].contains("://") }
+      let title = titleColumn.map { row[$0].trimmingCharacters(in: .whitespacesAndNewlines) }
       channels.append(Channel(id: id, title: title?.isEmpty == false ? title! : "YouTube channel \(id.suffix(6))"))
     }
     guard !channels.isEmpty else { throw Failure.notSubscriptions }

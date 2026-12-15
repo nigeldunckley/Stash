@@ -19,6 +19,9 @@ struct SettingsView: View {
   @State private var exportingOPML = false
   @State private var opmlDocument = OPMLDocument(text: "")
   @State private var opmlMessage: String?
+  @AppStorage(Notifier.editionKey) private var notifyEdition = false
+  @AppStorage(Notifier.videosKey) private var notifyVideos = false
+  @State private var notifyMessage: String?
   #if os(macOS)
   @State private var browserConnections = ChromeConnection.connections
   @State private var chromeMessage: String?
@@ -194,6 +197,28 @@ struct SettingsView: View {
           }
           .disabled(edition.state == nil)
 
+          SettingsGroup(
+            "Notifications",
+            footer: notifyMessage ?? "Only on this device. The Edition arrives on the day and hour above. New videos are announced when a feed run finds them: on the Mac while Stash is open, on iPhone and iPad whenever iOS lets it fetch in the background."
+          ) {
+            SettingsRow("The Edition is out") {
+              Toggle("The Edition is out", isOn: $notifyEdition)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(Color.stAccent)
+                .controlSize(.small)
+            }
+            SettingsRow("New videos", divider: false) {
+              Toggle("New videos", isOn: $notifyVideos)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(Color.stAccent)
+                .controlSize(.small)
+            }
+          }
+          .onChange(of: notifyEdition) { _, on in turnedOn(on, key: Notifier.editionKey) }
+          .onChange(of: notifyVideos) { _, on in turnedOn(on, key: Notifier.videosKey) }
+
           SettingsGroup("About") {
             SettingsRow("Version", divider: false) { value(Self.version) }
           }
@@ -231,6 +256,20 @@ struct SettingsView: View {
         opmlMessage = count == 0 ? "You already follow every feed in that file." : "Following \(count) new \(count == 1 ? "feed" : "feeds"). Their posts arrive in Feeds as they're fetched."
       } catch {
         opmlMessage = error.localizedDescription
+      }
+    }
+  }
+
+  /// Asks for permission the first time one is turned on, and turns it back off if that's refused.
+  private func turnedOn(_ on: Bool, key: String) {
+    notifyMessage = nil
+    Task {
+      if on, !(await Notifier.shared.authorize()) {
+        if key == Notifier.editionKey { notifyEdition = false } else { notifyVideos = false }
+        notifyMessage = "Turn on notifications for Stash in System Settings to get these."
+      }
+      if key == Notifier.editionKey, let state = edition.state {
+        await Notifier.shared.syncEdition(day: state.day, hour: state.hour)
       }
     }
   }
