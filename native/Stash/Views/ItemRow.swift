@@ -35,7 +35,7 @@ struct ItemRow: View {
           Text(item.title)
             .font(.stRowTitle)
             .tracking(Tracking.rowTitle)
-            .inkWipe(finished: item.progress >= 0.98)
+            .inkWipe(finished: item.progress >= ReadingProgress.finished)
             .lineLimit(typeSize.isAccessibilitySize ? nil : compact ? 3 : 2)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -103,7 +103,7 @@ struct ItemRow: View {
       if let count = item.highlightsCount, count > 0 {
         Label("\(count)", systemImage: "highlighter").labelStyle(.titleAndIcon)
       }
-      if item.progress > 0.02 && item.progress < 0.98 {
+      if item.progress > 0.02 && item.progress < ReadingProgress.finished {
         ProgressView(value: item.progress)
           .frame(width: 32)
           .tint(Color.stAccent)

@@ -74,6 +74,13 @@ private func expectSet(_ query: String, _ expected: Set<String>) throws {
     try expect("in:inbox use:folders -type:video \"the corner\"", ["saved-old"])
     try expect("in:inbox use:folders -type:video -bookshop", ["saved-processing", "saved-new", "saved-reading", "saved-done"])
 
+    // Finished means 90% of the way through: read, no longer in progress.
+    let nearly = record("nearly", progress: 92), started = record("started", progress: 89)
+    try check(LibraryQuery.parse("is:read").matches(nearly, now: now), "92% should count as read")
+    try check(!LibraryQuery.parse("is:reading").matches(nearly, now: now), "92% shouldn't be in progress")
+    try check(LibraryQuery.parse("is:reading").matches(started, now: now), "89% should be in progress")
+    try check(!LibraryQuery.parse("is:read").matches(started, now: now), "89% shouldn't count as read")
+
     // Home and the reader's up next.
     try expect("in:inbox use:folders is:reading -type:video sort:read-desc", ["saved-reading"])
     try expect("in:inbox use:folders -type:video is:reading sort:read-desc", ["saved-reading"])

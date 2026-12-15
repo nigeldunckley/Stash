@@ -40,7 +40,8 @@ func page(_ ids: [String], cursor: String? = nil, more: Bool = false, total: Int
     try await pagination()
     try await paginationInvalidation()
     try await refreshFailure()
-    print("PASS: native queue, capture validation/retry, request races, pending rollback, invalidation, pagination and refresh recovery")
+    try await openedStays()
+    print("PASS: native queue, capture validation/retry, request races, pending rollback, invalidation, pagination, refresh recovery and opened items keeping their place")
   }
   @MainActor static func queue() throws {
     let items = [item("a"), item("b"), item("c")]
@@ -108,6 +109,36 @@ func page(_ ids: [String], cursor: String? = nil, more: Bool = false, total: Int
     try check(list.visibleItems.map(\.id) == ["a"] && list.total == 1, "Refresh resurrected pending removal")
     LibraryChanges.shared.endRemoval("b"); list.restore(item("b")); list.restore(item("b"))
     try check(list.visibleItems.count == 2 && list.total == 2, "Rollback failed to restore count/item")
+  }
+  /// Opening an item in a filtered list (Unseen, Unread) keeps it in place after the reload
+  /// that drops it from the filter; archiving or deleting it (gone from the includes lookup), or
+  /// moving to another list, still takes it away.
+  @MainActor static func openedStays() async throws {
+    var ids = ["a", "b", "c"]
+    var lookups: [String] = []
+    var keptAlive: Set<String> = ["b"]
+    let list = ItemList(search: { query, _, _ in
+      if query.hasPrefix("includes:") { lookups.append(query); return page(["b"].filter { keptAlive.contains($0) }) }
+      return page(ids, total: ids.count)
+    })
+    await list.load("Unseen")
+    list.keep(item("b"))
+    ids = ["a", "c"]
+    await list.reload("Unseen", preservingItems: true)
+    try check(list.visibleItems.map(\.id) == ["a", "b", "c"], "Opened item left the list: \(list.visibleItems.map(\.id))")
+    try check(list.isKept(item("b")) && !list.isKept(item("a")), "Opened item isn't marked as kept")
+    try check(list.total == 2, "Kept item counted as part of the filter")
+    try check(lookups.last == "includes:b -in:archive", "Unexpected lookup \(lookups)")
+    keptAlive = []
+    await list.reload("Unseen", preservingItems: true)
+    try check(list.visibleItems.map(\.id) == ["a", "c"], "Archived opened item stayed")
+    await list.load("All")
+    keptAlive = ["b"]; ids = ["a", "c"]
+    await list.reload("Unseen", preservingItems: true)
+    try check(list.visibleItems.map(\.id) == ["a", "c"], "Changing the filter must forget opened items")
+    let merged = ItemList.merge(page(["x", "z"]).items, keeping: page(["w", "x", "y", "z"]).items,
+                                fresh: ["w": item("w"), "y": item("y")])
+    try check(merged.map(\.id) == ["w", "x", "y", "z"], "Merge put kept items in the wrong place: \(merged.map(\.id))")
   }
   @MainActor static func undoAfterReload() async throws {
     var ids = ["a", "b", "c"]

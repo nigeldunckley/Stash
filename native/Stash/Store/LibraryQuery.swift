@@ -1,5 +1,12 @@
 import Foundation
 
+/// When an article counts as read, or a video as watched: most of the way through, since the
+/// last stretch of a page is often footnotes, comments or credits that nobody reads.
+enum ReadingProgress {
+  static let finishedPercent = 90.0
+  static var finished: Double { finishedPercent / 100 }
+}
+
 /// One library item as the search language sees it: plain values, no SwiftData, so the
 /// parser and matcher can be tested on their own and later shared with extensions.
 struct LibraryRecord: Hashable {
@@ -37,7 +44,8 @@ struct LibraryRecord: Hashable {
 /// - `in:inbox` / `in:following` (with `use:folders`) are that folder, not archived;
 ///   `in:archive` is archived; `in:trash` is deleted in the last 14 days; `in:all` is everything.
 ///   Deleted items only ever appear for `in:trash`. Items still being prepared are included.
-/// - `is:read` is progress above 98%, `is:reading` 2–98%, `is:unread` below 2%,
+/// - `is:read` is finished (90% or more, `ReadingProgress.finishedPercent`), `is:reading` 2% up
+///   to finished, `is:unread` below 2%,
 ///   `is:seen` has been seen, `is:short` is a YouTube Short.
 /// - `type:video`, `subscription:"key"`, `rss:` (same), `collection:id`, `includes:id,id`.
 /// - `saved:`, `read:`, `published:`, `updated:` take `YYYY-MM-DD..YYYY-MM-DD`, with `*` for an
@@ -227,8 +235,8 @@ struct LibraryQuery: Equatable {
       }
     case .read(let state):
       switch state {
-      case .read: return record.progressPercent > 98
-      case .reading: return record.progressPercent >= 2 && record.progressPercent <= 98
+      case .read: return record.progressPercent >= ReadingProgress.finishedPercent
+      case .reading: return record.progressPercent >= 2 && record.progressPercent < ReadingProgress.finishedPercent
       case .unread: return record.progressPercent < 2
       case .seen: return record.seenAt != nil
       case .short: return record.isShort

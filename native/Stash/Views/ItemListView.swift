@@ -114,6 +114,17 @@ struct ItemListView<Tools: View>: View {
     .task(id: watchKey) { await watchForNew() }
     .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await checkNow() } } }
     .onChange(of: isActivePage) { _, active in if active { Task { await checkNow() } } }
+    // ⌘⌫ archives the open item from anywhere on the page, the reader included.
+    .background {
+      if let archiveAction {
+        Button(archiveAction.title) { _ = performOnSelection(archiveAction) }
+          .keyboardShortcut(.delete, modifiers: .command)
+          .disabled(!isActivePage || selection == nil)
+          .opacity(0)
+          .frame(width: 0, height: 0)
+          .accessibilityHidden(true)
+      }
+    }
     // ⌘R checks for new posts now (the header's Refresh button does the same).
     .background {
       if live {
@@ -198,6 +209,8 @@ struct ItemListView<Tools: View>: View {
         .onKeyPress(.delete) { performOnSelection(trailing.first) }
         .onKeyPress(.deleteForward) { performOnSelection(trailing.first) }
         .onKeyPress("s") { performOnSelection(leading == .save ? .save : nil) }
+        // E archives (or, in Archive, moves back to Saved), as in Mail and most readers.
+        .onKeyPress("e") { performOnSelection(archiveAction) }
         .onKeyPress(.return) {
           guard let url = selection?.originalURL else { return .ignored }
           NSWorkspace.shared.open(url)
@@ -396,6 +409,9 @@ struct ItemListView<Tools: View>: View {
 
   private func row(_ item: LibraryItem) -> some View {
     rowBase(item)
+      // Opened, and no longer part of this filter: still here until you leave, but quieter.
+      .opacity(list.isKept(item) && selection?.id != item.id ? 0.55 : 1)
+      .animation(StashMotion.systemReduceMotion ? nil : StashMotion.change, value: list.isKept(item))
       // The Wire types its new rows in; other lists drop them in one after another.
       .arrival(wire ? nil : list.arrivals[item.id], order: arrivalOrder(item))
       .id(item.id)
@@ -529,6 +545,11 @@ struct ItemListView<Tools: View>: View {
 
   // MARK: Doing things
 
+  /// Archive, or Move to Saved in the Archive, when this list offers it.
+  private var archiveAction: ItemAction? {
+    trailing.first { $0 == .archive || $0 == .unarchive }
+  }
+
   private func readerActions(for item: LibraryItem) -> [ItemAction] {
     [leading].compactMap { $0 } + trailing
   }
@@ -567,6 +588,8 @@ struct ItemListView<Tools: View>: View {
 
   private func open(_ item: LibraryItem) {
     list.markSeen(item)
+    // It stays in this list while you read it, even once it no longer matches (Unseen, Unread).
+    list.keep(item)
     onOpen(item)
   }
 
@@ -579,7 +602,8 @@ struct ItemListView<Tools: View>: View {
       #else
       let next = splits
       #endif
-      if next, let index = items.firstIndex(of: item) {
+      // By id: the reader's copy of the item may be newer than the row's (its progress, say).
+      if next, let index = items.firstIndex(where: { $0.id == item.id }) {
         let rest = items.dropFirst(index + 1)
         selection = rest.first ?? items.prefix(index).last
       } else {

@@ -100,11 +100,19 @@ final class Toaster {
   static let shared = Toaster()
   private(set) var message: String?
   private(set) var undo: (() -> Void)?
+  /// The button's word: Undo, or another offer such as Archive.
+  private(set) var actionTitle = "Undo"
   private var shown = 0
 
   /// Shows a message for a moment, or longer with an Undo button.
   func show(_ message: String, undo: (() -> Void)? = nil) {
+    show(message, action: "Undo", perform: undo)
+  }
+
+  /// Shows a message with a button that offers something, such as "Finished · Archive".
+  func show(_ message: String, action: String, perform: (() -> Void)?) {
     shown += 1
+    let undo = perform
     #if os(iOS)
     UIAccessibility.post(notification: .announcement, argument: message)
     #endif
@@ -112,6 +120,7 @@ final class Toaster {
     withAnimation {
       self.message = message
       self.undo = undo
+      self.actionTitle = action
     }
     Task {
       #if os(iOS)
@@ -119,7 +128,8 @@ final class Toaster {
       #else
       if NSWorkspace.shared.isVoiceOverEnabled { return }
       #endif
-      try? await Task.sleep(for: .seconds(undo == nil ? 4 : 8))
+      // An offer (Archive) waits a little longer than Undo, as you may still be reading.
+      try? await Task.sleep(for: .seconds(undo == nil ? 4 : action == "Undo" ? 8 : 12))
       if shown == id { dismiss() }
     }
   }
@@ -146,7 +156,7 @@ struct ToastOverlay: ViewModifier {
               toaster.dismiss()
               undo()
             } label: {
-              Text("Undo")
+              Text(toaster.actionTitle)
                 #if os(iOS)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())

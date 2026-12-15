@@ -134,7 +134,7 @@ enum ItemAction: Hashable {
 
   /// The swipes for an item where it is. The first on each edge is the full swipe.
   static func swipes(for item: LibraryItem, unseen: Bool = false) -> (leading: [ItemAction], trailing: [ItemAction]) {
-    let read: ItemAction = item.progress >= 0.9 ? .markUnread : .markRead
+    let read: ItemAction = item.progress >= ReadingProgress.finished ? .markUnread : .markRead
     if item.isDeleted { return ([.restore], []) }
     if item.isArchived {
       return ([.unarchive, read], [.delete])
