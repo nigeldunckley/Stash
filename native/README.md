@@ -65,6 +65,12 @@ notarised and shared as a direct download. `Stash/PrivacyInfo.xcprivacy` is the 
   so Undo cancels it during that interval; there's no bulk way to make posts unseen again.
 - **Discover** shows new suggestions first. Expired trials are grouped below them, with
   Keep and Stop following actions. Suggestions retain their source explanations.
+  They're worked out on the device: a site you've saved, archived or opened from a feed two or
+  more times and don't follow is looked up (its feed is found from one of its articles), then
+  suggested with its latest posts. Follow, Try for a week, Stop following and Dismiss are kept
+  in one synced setting (`discover`). Suggestions start off; Discover has a button to turn them
+  on. Each visit looks up the feeds of up to four new sites. Sites like YouTube, Reddit and
+  GitHub are never suggested.
 - **Watch** keeps the player, position and current queue when moving between the full player,
   mini player, floating window and Picture in Picture. Up next can be reordered for the current
   session. It advances through the queue once and stops at the end. Failed position saves
@@ -317,11 +323,6 @@ Settings › Notifications (per device); the system asks for permission the firs
   It only fires when a run happens: on the Mac while Stash is open, on iPhone and iPad when iOS
   lets the background refresh run.
 - Banners don't show while Stash is the frontmost app.
-
-### Paused until later phases
-
-- The Edition's notifications (Phase 5), and Discover's suggestions (later). Discover says it's coming
-  back soon.
 
 There's no import from the old server: the library starts empty.
 

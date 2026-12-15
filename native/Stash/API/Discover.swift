@@ -1,6 +1,6 @@
 import Foundation
 
-/// A feed Stash suggests from what you read. The server builds these each night.
+/// A feed Stash suggests from what you read.
 struct FeedSuggestion: Decodable, Identifiable, Hashable {
   let id: String
   let siteUrl: String
@@ -76,8 +76,9 @@ struct FeedSuggestion: Decodable, Identifiable, Hashable {
   }
 }
 
-/// Feed suggestions were built each night on the server from what you read. They come back
-/// once suggestions can be worked out on the device; until then Discover says so.
+/// Feed suggestions, worked out on this device from the articles you keep: sites you've saved or
+/// read from more than once and don't follow, each with its feed found through the site. What
+/// you do with them (try, follow, turn down) is remembered in one setting that syncs.
 enum Discover {
   struct Suggestions {
     var suggestions: [FeedSuggestion]
@@ -85,20 +86,229 @@ enum Discover {
     var builtAt: Date?
   }
 
-  static let paused = StashError.paused("Feed suggestions")
+  private static let key = "discover"
+  /// How many sites to look up a feed for each time Discover opens.
+  private static let lookupsPerVisit = 4
 
-  static func suggestions() async throws -> Suggestions { throw paused }
+  // MARK: Reading
 
-  /// How many new suggestions are waiting, for the sidebar's "11 new".
-  static func newCount() async throws -> Int { 0 }
+  @MainActor
+  static func suggestions() async throws -> Suggestions {
+    var state = load()
+    guard state.enabled else { return Suggestions(suggestions: [], enabled: false, builtAt: nil) }
+    refreshCandidates(&state)
+    for host in lookups(in: state) { await resolve(host, in: &state) }
+    state.builtAt = .now
+    try save(state)
+    return Suggestions(suggestions: shown(state), enabled: true, builtAt: state.builtAt)
+  }
 
-  static func dismissed() async throws -> [FeedSuggestion] { [] }
+  /// How many new suggestions are waiting, for the sidebar's "11 new". Uses what's been found
+  /// already; it doesn't go to the network.
+  @MainActor
+  static func newCount() async throws -> Int {
+    var state = load()
+    guard state.enabled else { return 0 }
+    refreshCandidates(&state)
+    return state.records.values.filter { $0.status == "NEW" && $0.feedURL != nil }.count
+  }
 
-  static func follow(_ suggestion: FeedSuggestion) async throws { throw paused }
-  static func tryForAWeek(_ suggestion: FeedSuggestion) async throws { throw paused }
-  static func drop(_ suggestion: FeedSuggestion) async throws { throw paused }
-  static func dismiss(_ suggestion: FeedSuggestion) async throws { throw paused }
-  static func restore(_ suggestion: FeedSuggestion) async throws { throw paused }
+  @MainActor
+  static func dismissed() async throws -> [FeedSuggestion] {
+    load().records.values.filter { $0.status == "DISMISSED" && $0.feedURL != nil }.map(suggestion)
+  }
+
+  @MainActor
+  static func setEnabled(_ enabled: Bool) async throws {
+    var state = load()
+    state.enabled = enabled
+    try save(state)
+  }
+
+  // MARK: Acting
+
+  @MainActor
+  static func follow(_ suggestion: FeedSuggestion) async throws {
+    try await act(suggestion) { record in
+      try add(record)
+      record.status = "FOLLOWING"
+      record.trialEndsAt = nil
+    }
+  }
+
+  @MainActor
+  static func tryForAWeek(_ suggestion: FeedSuggestion) async throws {
+    try await act(suggestion) { record in
+      try add(record)
+      record.status = "TRIAL"
+      record.trialEndsAt = Date.now.addingTimeInterval(SuggestionRanking.trialLength)
+    }
+  }
+
+  @MainActor
+  static func drop(_ suggestion: FeedSuggestion) async throws {
+    try await act(suggestion) { record in
+      if let feed = record.feedURL { try Feeds.unfollow(StableID.subscription(feedURL: feed)) }
+      record.status = "DISMISSED"
+      record.trialEndsAt = nil
+    }
+  }
+
+  @MainActor
+  static func dismiss(_ suggestion: FeedSuggestion) async throws {
+    try await act(suggestion) { $0.status = "DISMISSED" }
+  }
+
+  @MainActor
+  static func restore(_ suggestion: FeedSuggestion) async throws {
+    try await act(suggestion) { $0.status = "NEW" }
+  }
+
+  @MainActor
+  private static func act(_ suggestion: FeedSuggestion, _ change: (inout SuggestionRecord) throws -> Void) async throws {
+    var state = load()
+    guard var record = state.records[suggestion.id] else { return }
+    try change(&record)
+    state.records[suggestion.id] = record
+    try save(state)
+  }
+
+  @MainActor
+  private static func add(_ record: SuggestionRecord) throws {
+    guard let feed = record.feedURL else { throw StashError.server("Stash hasn't found this site's feed.") }
+    _ = try Feeds.followAll([Feeds.FeedToFollow(title: record.title ?? record.host, feedURL: feed, siteURL: record.siteURL, icon: record.icon)])
+  }
+
+  // MARK: Working out suggestions
+
+  /// Brings the remembered sites in line with the library: counts updated, sites you now follow
+  /// or no longer keep articles from dropped, new ones added.
+  @MainActor
+  private static func refreshCandidates(_ state: inout SuggestionState) {
+    let store = StashStore.shared
+    let subscriptions = store.subscriptions().filter { $0.status == "ACTIVE" }
+    var followed: Set<String> = []
+    for subscription in subscriptions {
+      for address in [subscription.siteURL, subscription.url] {
+        if let address, let host = SuggestionRanking.host(address) { followed.insert(host) }
+      }
+    }
+    // Articles you chose to keep (saved, archived) or opened from a feed, not unread feed posts.
+    let articles = store.items()
+      .filter { $0.kind != "video" && ($0.folder != "following" || $0.readAt != nil) }
+      .map { $0.originalURL ?? $0.url }
+    let turnedDown = Set(state.records.values.filter { $0.status != "NEW" }.map(\.host))
+    let found = SuggestionRanking.candidates(articles: articles, followed: followed, excluded: turnedDown)
+    var current: Set<String> = []
+    for candidate in found {
+      current.insert(candidate.host)
+      if var record = state.records[candidate.host] {
+        record.count = candidate.count
+        state.records[candidate.host] = record
+      } else {
+        state.records[candidate.host] = SuggestionRecord(host: candidate.host, siteURL: candidate.siteURL, count: candidate.count, sample: candidate.sample)
+      }
+    }
+    // A new suggestion that's gone stale (followed another way, or fewer articles) is forgotten.
+    for (host, record) in state.records where record.status == "NEW" && !current.contains(host) {
+      state.records[host] = nil
+    }
+    // A followed site you've since stopped following is no longer being tried.
+    for (host, record) in state.records where record.status == "TRIAL" || record.status == "FOLLOWING" {
+      if let feed = record.feedURL, store.subscription(StableID.subscription(feedURL: feed))?.status != "ACTIVE" {
+        state.records[host]?.status = "DISMISSED"
+      }
+    }
+  }
+
+  private static func lookups(in state: SuggestionState) -> [String] {
+    state.records.values
+      .filter { $0.status == "NEW" && $0.needsFeed() }
+      .sorted { $0.count != $1.count ? $0.count > $1.count : $0.host < $1.host }
+      .prefix(lookupsPerVisit).map(\.host)
+  }
+
+  /// Finds a site's feed from one of its articles, then from its front page.
+  @MainActor
+  private static func resolve(_ host: String, in state: inout SuggestionState) async {
+    guard var record = state.records[host] else { return }
+    var found: Feeds.Found?
+    for address in [record.sample, record.siteURL] {
+      guard let url = URL(string: address) else { continue }
+      if let result = try? await Feeds.find(url) { found = result; break }
+    }
+    guard let found else {
+      record.failedAt = .now
+      state.records[host] = record
+      return
+    }
+    // A feed that turns out to be one you follow already isn't a suggestion.
+    if StashStore.shared.subscription(StableID.subscription(feedURL: found.feedURL.absoluteString))?.status == "ACTIVE" {
+      state.records[host] = nil
+      return
+    }
+    let entries = found.feed.entries
+    record.feedURL = found.feedURL.absoluteString
+    record.title = found.feed.title ?? host
+    record.icon = found.icon?.absoluteString
+    record.resolvedAt = .now
+    let dates = entries.compactMap { $0.published ?? $0.updated }
+    record.postsPerWeek = SuggestionRanking.postsPerWeek(dates)
+    record.lastPostAt = dates.max()
+    record.latest = entries.prefix(3).compactMap { entry in
+      guard let link = entry.link, let title = entry.title, !title.isEmpty else { return nil }
+      return SuggestionRecord.Post(
+        title: title, url: link.absoluteString, image: entry.imageURL?.absoluteString,
+        summary: FeedParser.plainText(entry.summary).map { String($0.prefix(240)) }, publishedAt: entry.published ?? entry.updated)
+    }
+    state.records[host] = record
+  }
+
+  /// What Discover shows: the new ones, the ones being tried and the ones followed from here.
+  private static func shown(_ state: SuggestionState) -> [FeedSuggestion] {
+    state.records.values
+      .filter { $0.status != "DISMISSED" && $0.feedURL != nil }
+      .map(suggestion)
+      .sorted { $0.score > $1.score }
+  }
+
+  private static func suggestion(_ record: SuggestionRecord) -> FeedSuggestion {
+    FeedSuggestion(
+      id: record.host, siteUrl: record.siteURL, feedUrl: record.feedURL, kind: "rss", title: record.title ?? record.host,
+      description: record.about, icon: record.icon, author: nil, postsPerWeek: record.postsPerWeek, lastPostAt: record.lastPostAt,
+      score: SuggestionRanking.score(count: record.count),
+      reasons: [.init(kind: "save", guide: record.host, guideName: record.host, count: record.count, title: nil)],
+      latest: record.latest.map { .init(title: $0.title, url: $0.url, image: $0.image, summary: $0.summary, publishedAt: $0.publishedAt, minutes: nil) },
+      status: record.status, subscriptionId: record.feedURL.map { StableID.subscription(feedURL: $0) }, trialEndsAt: record.trialEndsAt)
+  }
+
+  // MARK: Storage
+
+  private static let encoder: JSONEncoder = {
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    return encoder
+  }()
+
+  private static let decoder: JSONDecoder = {
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    return decoder
+  }()
+
+  @MainActor
+  private static func load() -> SuggestionState {
+    guard let object = StashStore.shared.setting(key),
+          let data = try? JSONSerialization.data(withJSONObject: object),
+          let state = try? decoder.decode(SuggestionState.self, from: data) else { return SuggestionState() }
+    return state
+  }
+
+  @MainActor
+  private static func save(_ state: SuggestionState) throws {
+    let object = try JSONSerialization.jsonObject(with: encoder.encode(state))
+    try StashStore.shared.setSetting(key, object)
+  }
 }
 
 extension Discover {
@@ -127,6 +337,4 @@ extension Discover {
       }
       .sorted { ($0.trialEndsAt ?? .now) < ($1.trialEndsAt ?? .now) }
   }
-
-  static func setEnabled(_ enabled: Bool) async throws { throw paused }
 }

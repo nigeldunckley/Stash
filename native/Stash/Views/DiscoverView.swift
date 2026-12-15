@@ -31,7 +31,7 @@ struct DiscoverView: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 28) {
           if let result, !result.enabled {
-            EmptyBox(title: "Suggestions are off", message: "Turn them on and Stash will look for feeds like the ones you read, each night.", systemImage: "sparkles", boxed: false) {
+            EmptyBox(title: "Suggestions are off", message: "Turn them on and Stash will suggest sites you keep saving or reading but don't follow yet.", systemImage: "sparkles", boxed: false) {
               Button("Turn on suggestions") { turnOn() }
                 .buttonStyle(.textProminent)
                 .disabled(turningOn)
@@ -39,7 +39,7 @@ struct DiscoverView: View {
           } else if result == nil {
             if let error {
               if paused {
-                EmptyBox(title: "Coming back soon", message: "\(error) Stash will suggest feeds from what you read once it can do that on this device.", systemImage: "sparkles", boxed: false)
+                EmptyBox(title: "Coming back soon", message: "\(error) ", systemImage: "sparkles", boxed: false)
               } else {
                 EmptyBox(title: "Couldn't load", message: error, systemImage: "wifi.exclamationmark", boxed: false) {
                   Button("Try again") { Task { await load() } }
@@ -50,7 +50,7 @@ struct DiscoverView: View {
             }
           } else {
             if own.isEmpty && channels.isEmpty && starters.isEmpty && trials.isEmpty {
-              EmptyBox(title: "Nothing new to suggest", message: "Stash looks again each night, from what you read and save.", systemImage: "sparkles", boxed: false)
+              EmptyBox(title: "Nothing new to suggest", message: "Stash suggests a site once you've saved or read a couple of its articles.", systemImage: "sparkles", boxed: false)
             }
             if !own.isEmpty { section("From what you read", own) }
             if !channels.isEmpty { section("Channels for Watch", channels) }
@@ -94,7 +94,7 @@ struct DiscoverView: View {
       }
       .background(Color.stPage)
       .stashPage("Discover", detail: fresh.isEmpty ? nil : "\(fresh.filter { $0.status == "NEW" }.count) new", accentDetail: true,
-        folio: FolioContent(items: [FolioContent.today, "UPDATED EACH NIGHT AT 03:00"]))
+        folio: FolioContent(items: [FolioContent.today, "FROM WHAT YOU SAVE AND READ"]))
       .refreshable { await load() }
       .task { if result == nil { await load() } }
       .toasts(toaster)
