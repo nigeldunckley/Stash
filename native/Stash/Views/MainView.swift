@@ -96,7 +96,9 @@ struct MainView: View {
         #endif
       }
       .onReceive(NotificationCenter.default.publisher(for: .stashBrowseFeeds)) { _ in go(.feeds) }
-      .onReceive(NotificationCenter.default.publisher(for: .stashOpenRoute)) { _ in openNotificationRoute() }
+      .onReceive(NotificationCenter.default.publisher(for: .stashOpenRoute)) { _ in
+        Task { await openNotificationRoute() }
+      }
       .onChange(of: LibraryChanges.shared.revision) { _, _ in
         Task { collections = (try? await Watch.collections()) ?? collections }
       }
@@ -117,13 +119,13 @@ struct MainView: View {
       .task {
         let launchedInto = storedSection
         await edition.refresh()
-        // A notification opened the app: go where it points.
-        openNotificationRoute()
         #if os(macOS)
         if launchedInto == "edition" && edition.isOut { section = .edition }
         #else
         if wide && launchedInto == "edition" && edition.isOut { section = .edition }
         #endif
+        // A notification opened the app: where it points beats where you left off.
+        await openNotificationRoute()
       }
   }
 
@@ -435,11 +437,14 @@ struct MainView: View {
   }
 
   /// Opens what a tapped notification pointed at: The Edition, or Watch for new videos.
-  private func openNotificationRoute() {
+  private func openNotificationRoute() async {
     guard let route = Notifier.shared.pendingRoute else { return }
     Notifier.shared.pendingRoute = nil
     switch route {
-    case .edition: go(edition.isOut ? .edition : .home)
+    case .edition:
+      // The app may have been open since before the issue came out: ask again whether it's out.
+      await edition.refresh()
+      go(edition.isOut ? .edition : .home)
     case .watch: go(.channels)
     }
   }
