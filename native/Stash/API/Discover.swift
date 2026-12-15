@@ -97,7 +97,24 @@ enum Discover {
     var state = load()
     guard state.enabled else { return Suggestions(suggestions: [], enabled: false, builtAt: nil) }
     refreshCandidates(&state)
-    for host in lookups(in: state) { await resolve(host, in: &state) }
+    let hosts = lookups(in: state)
+    var outcomes: [(String, Lookup)] = []
+    for host in hosts { outcomes.append((host, await resolve(state.records[host]))) }
+    // Looking up feeds takes a while, and you may have followed or dismissed something meanwhile:
+    // put the results into what's stored now, not into the copy read before.
+    state = load()
+    for (host, outcome) in outcomes {
+      guard var record = state.records[host], record.status == "NEW" else { continue }
+      switch outcome {
+      case .failed: record.failedAt = .now
+      case .followedAlready: state.records[host] = nil; continue
+      case let .found(found):
+        record.feedURL = found.feedURL; record.title = found.title; record.icon = found.icon
+        record.resolvedAt = found.resolvedAt; record.postsPerWeek = found.postsPerWeek
+        record.lastPostAt = found.lastPostAt; record.latest = found.latest
+      }
+      state.records[host] = record
+    }
     state.builtAt = .now
     try save(state)
     return Suggestions(suggestions: shown(state), enabled: true, builtAt: state.builtAt)
@@ -195,7 +212,7 @@ enum Discover {
     }
     // Articles you chose to keep (saved, archived) or opened from a feed, not unread feed posts.
     let articles = store.items()
-      .filter { $0.kind != "video" && ($0.folder != "following" || $0.readAt != nil) }
+      .filter { $0.kind != "video" && $0.state != "DELETED" && ($0.folder != "following" || $0.readAt != nil) }
       .map { $0.originalURL ?? $0.url }
     let turnedDown = Set(state.records.values.filter { $0.status != "NEW" }.map(\.host))
     let found = SuggestionRanking.candidates(articles: articles, followed: followed, excluded: turnedDown)
@@ -228,28 +245,29 @@ enum Discover {
       .prefix(lookupsPerVisit).map(\.host)
   }
 
+  private enum Lookup {
+    case found(SuggestionRecord)
+    case failed
+    case followedAlready
+  }
+
   /// Finds a site's feed from one of its articles, then from its front page.
   @MainActor
-  private static func resolve(_ host: String, in state: inout SuggestionState) async {
-    guard var record = state.records[host] else { return }
+  private static func resolve(_ start: SuggestionRecord?) async -> Lookup {
+    guard var record = start else { return .failed }
     var found: Feeds.Found?
     for address in [record.sample, record.siteURL] {
       guard let url = URL(string: address) else { continue }
       if let result = try? await Feeds.find(url) { found = result; break }
     }
-    guard let found else {
-      record.failedAt = .now
-      state.records[host] = record
-      return
-    }
+    guard let found else { return .failed }
     // A feed that turns out to be one you follow already isn't a suggestion.
     if StashStore.shared.subscription(StableID.subscription(feedURL: found.feedURL.absoluteString))?.status == "ACTIVE" {
-      state.records[host] = nil
-      return
+      return .followedAlready
     }
     let entries = found.feed.entries
     record.feedURL = found.feedURL.absoluteString
-    record.title = found.feed.title ?? host
+    record.title = found.feed.title ?? record.host
     record.icon = found.icon?.absoluteString
     record.resolvedAt = .now
     let dates = entries.compactMap { $0.published ?? $0.updated }
@@ -261,7 +279,7 @@ enum Discover {
         title: title, url: link.absoluteString, image: entry.imageURL?.absoluteString,
         summary: FeedParser.plainText(entry.summary).map { String($0.prefix(240)) }, publishedAt: entry.published ?? entry.updated)
     }
-    state.records[host] = record
+    return .found(record)
   }
 
   /// What Discover shows: the new ones, the ones being tried and the ones followed from here.
