@@ -843,10 +843,11 @@ struct HomeView: View {
         .clipShape(RoundedRectangle(cornerRadius: 6))
       Text("Stash").font(.ui(19, .semibold)).foregroundStyle(Color.stInk)
       Spacer()
-      Button { searching = true } label: {
-        Image(systemName: "magnifyingglass").frame(width: 44, height: 44)
+      // Search has its own tab; Settings lives here rather than in the tab bar.
+      Button { go(.settings) } label: {
+        Image(systemName: "gearshape").frame(width: 44, height: 44)
       }
-      .accessibilityLabel("Search Stash")
+      .accessibilityLabel("Settings")
       Button { capturing = true } label: {
         Image(systemName: "plus").frame(width: 44, height: 44)
       }
@@ -866,10 +867,18 @@ struct HomeView: View {
           .foregroundStyle(Color.stInk)
         Spacer()
         if showActions {
+        #if os(iOS)
+        // iPad: Search is a tab of its own; Settings opens from here.
+        Button { go(.settings) } label: {
+          Image(systemName: "gearshape").frame(width: 44, height: 44)
+        }
+        .buttonStyle(.plain).accessibilityLabel("Settings")
+        #else
         Button { searching = true } label: {
           Image(systemName: "magnifyingglass").frame(width: 44, height: 44)
         }
         .buttonStyle(.plain).accessibilityLabel("Search Stash")
+        #endif
         Button { capturing = true } label: {
           Label("Save a link", systemImage: "plus")
             .font(.ui(13, .medium))

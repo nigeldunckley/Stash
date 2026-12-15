@@ -124,6 +124,9 @@ struct MacShell: View {
       capturing = true
     }
     .onReceive(NotificationCenter.default.publisher(for: .stashOpenSettings)) { _ in section = .settings }
+    .onReceive(NotificationCenter.default.publisher(for: .stashGo)) { note in
+      if let key = note.object as? String { section = AppSection(key: key) }
+    }
     .onReceive(NotificationCenter.default.publisher(for: .stashPopOut)) { _ in floating?.toggle() }
     .onReceive(NotificationCenter.default.publisher(for: .stashBack)) { _ in goBack(escape: false) }
     .onReceive(NotificationCenter.default.publisher(for: .stashForward)) { _ in
@@ -164,7 +167,7 @@ struct MacShell: View {
   private var windowTitle: String {
     if showingPlayer { return player.item?.title ?? "Watch" }
     switch section {
-    case .home: return "Home"
+    case .home, .search: return "Home"
     case .edition: return "The Edition"
     case .feeds, .read: return "Feeds"
     case .saved: return "Saved"
@@ -184,7 +187,7 @@ struct MacShell: View {
   @ViewBuilder
   private func page(_ target: AppSection) -> some View {
     switch target {
-    case .home, .read, .watch: HomeView(go: { section = $0 })
+    case .home, .read, .watch, .search: HomeView(go: { section = $0 })
     case .edition: EditionView(onPutAway: { section = .home })
     case .feeds: FeedsView()
     case .saved: SavedView(archive: false)
@@ -381,12 +384,6 @@ private struct MacWindowTitle: NSViewRepresentable {
       window.title = visibleTitle
     }
   }
-}
-extension Notification.Name {
-  /// ⌘N: open the sidebar's save box.
-  static let stashCapture = Notification.Name("stashCapture")
-  /// ⌘,: open Settings.
-  static let stashOpenSettings = Notification.Name("stashOpenSettings")
 }
 
 /// The swoosh over the window, in its own view so a flight doesn't redraw the whole shell.

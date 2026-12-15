@@ -258,4 +258,10 @@ extension Notification.Name {
   static let stashSmallerText = Notification.Name("stashSmallerText")
   static let stashBrowseFeeds = Notification.Name("stashBrowseFeeds")
   static let stashPageTop = Notification.Name("stashPageTop")
+  /// ⌘N: save a link.
+  static let stashCapture = Notification.Name("stashCapture")
+  /// ⌘,: open Settings.
+  static let stashOpenSettings = Notification.Name("stashOpenSettings")
+  /// Go to a part of the app; the object is an `AppSection` key.
+  static let stashGo = Notification.Name("stashGo")
 }

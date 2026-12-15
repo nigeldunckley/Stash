@@ -2,6 +2,8 @@ import SwiftUI
 
 enum AppSection: Hashable {
   case home, edition, feeds, saved, highlights, discover, archive, trash, channels, savedVideos, settings
+  /// The Search tab on iPhone and iPad.
+  case search
   case collection(String)
   /// iPhone only: Read and Watch, each with a row of pages along the top.
   case read, watch
@@ -20,6 +22,7 @@ enum AppSection: Hashable {
     case .channels: return "channels"
     case .savedVideos: return "savedVideos"
     case .settings: return "settings"
+    case .search: return "search"
     case .read: return "read"
     case .watch: return "watch"
     case .collection(let id): return "collection:\(id)"
@@ -38,6 +41,7 @@ enum AppSection: Hashable {
     case "channels": self = .channels
     case "savedVideos": self = .savedVideos
     case "settings": self = .settings
+    case "search": self = .search
     case "read": self = .read
     case "watch": self = .watch
     case let other where other.hasPrefix("collection:"): self = .collection(String(other.dropFirst(11)))
@@ -64,8 +68,11 @@ struct MainView: View {
   @Environment(PlayerController.self) private var player
   /// The full player, opened from the mini player.
   @State private var showingPlayer = false
-  /// "Save a link", from ⌘N on an iPad keyboard.
+  /// "Save a link", from Home or ⌘N on an iPad keyboard.
   @State private var capturing = false
+  @State private var showingSettings = false
+  /// Which pages the iPad's tab bar and sidebar show, as the person arranged them.
+  @AppStorage("tabCustomization") private var tabCustomization = TabViewCustomization()
   #endif
 
   var body: some View {
@@ -80,7 +87,7 @@ struct MainView: View {
         let savedWatch = AppSection(key: watchPageKey)
         watchPage = savedWatch == .savedVideos ? .savedVideos : .channels
         if case .collection = savedWatch { watchPage = savedWatch }
-        if restored == .edition { section = .home } else { go(restored) }
+        if restored == .edition || restored == .settings { section = .home } else { go(restored) }
         if wide { fitSections() }
         #else
         section = restored == .edition && !edition.isOut ? .home : restored
@@ -135,31 +142,11 @@ struct MainView: View {
     MacShell(section: $section, collections: collections)
   }
   #else
-  private var flightLayer: some View {
-    GeometryReader { geometry in
-      // Only iPhone's bottom tab bar is aimed at.
-      let moment = !wide ? Moments.shared.current : nil
-      MomentFlight(moment: moment, target: moment.map { tabTarget($0.kind, in: geometry.frame(in: .global)) })
-    }
-    .allowsHitTesting(false)
-  }
-
-  /// Where a tab's icon sits in the tab bar: Read for articles, Watch for videos.
-  private func tabTarget(_ kind: MomentKind, in frame: CGRect) -> CGRect {
-    let tabs = 4
-    let read = 1
-    let index = kind == .savedVideo || kind == .archivedVideo ? read + 1 : read
-    let x = frame.minX + frame.width * (CGFloat(index) + 0.5) / CGFloat(tabs)
-    return CGRect(x: x - 12, y: frame.maxY - 42, width: 24, height: 24)
-  }
-
-  /// Keep the iPad's destinations when its window narrows.
+  /// iPad keeps a place for every page; iPhone folds them into Read and Watch.
   private var wide: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
   private var shell: some View {
-    Group {
-      if wide { padTabs } else { phoneTabs }
-    }
+    tabs
     // The video you left, just above the tab bar (on iPad, in the corner).
     .overlay(alignment: wide ? .bottomTrailing : .bottom) {
       if player.host == .mini {
@@ -171,14 +158,20 @@ struct MainView: View {
       }
     }
     .animation(reduceMotion ? StashMotion.fade : StashMotion.player, value: player.host == .mini)
+    .linkCapture(isPresented: $capturing)
     .sheet(isPresented: $showingEdition) {
       NavigationStack {
         EditionView(onPutAway: { showingEdition = false })
           .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { showingEdition = false } } }
       }
     }
-    // A saved or archived item moving to its tab.
-    .overlay { flightLayer }
+    // Settings is pushed from Home's toolbar rather than taking a tab.
+    .sheet(isPresented: $showingSettings) {
+      NavigationStack {
+        SettingsView()
+          .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingSettings = false } } }
+      }
+    }
     .sheet(isPresented: $showingPlayer) {
       if let item = player.item {
         NavigationStack {
@@ -191,168 +184,77 @@ struct MainView: View {
         }
       }
     }
-  }
-
-  /// A persistent editorial sidebar at full iPad widths, and a compact destination menu when
-  /// the window is too narrow to keep a reader and the sidebar comfortably side by side.
-  private var padTabs: some View {
-    GeometryReader { geometry in
-      let compact = geometry.size.width < 900
-      HStack(spacing: 0) {
-        padSidebar
-          .frame(width: compact ? 0 : 194)
-          .clipped()
-          .allowsHitTesting(!compact)
-          .accessibilityHidden(compact)
-        Rectangle().fill(Color.stLine).frame(width: compact ? 0 : 1)
-        VStack(spacing: 0) {
-          padCompactBar
-            .frame(height: compact ? 54 : 0)
-            .clipped()
-            .allowsHitTesting(compact)
-            .accessibilityHidden(!compact)
-          padPage
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-      }
+    // The Go menu and ⌘N, ⌘, from the iPad's menu bar (StashApp's commands).
+    .onReceive(NotificationCenter.default.publisher(for: .stashGo)) { note in
+      guard let key = note.object as? String else { return }
+      go(AppSection(key: key))
     }
-    .background(Color.stPage)
-    .background { padShortcuts }
-    .linkCapture(isPresented: $capturing)
-    .safeAreaPadding(.bottom, player.host == .mini ? 104 : 0)
+    .onReceive(NotificationCenter.default.publisher(for: .stashCapture)) { _ in capturing = true }
+    .onReceive(NotificationCenter.default.publisher(for: .stashOpenSettings)) { _ in showingSettings = true }
   }
 
-  private var padSidebar: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 9) {
-        Image("Mark").resizable().frame(width: 28, height: 28)
-          .clipShape(RoundedRectangle(cornerRadius: 6))
-        Text("Stash").font(.ui(19, .semibold)).foregroundStyle(Color.stInk)
+  /// One system TabView. On iPhone: Home, Read, Watch and Search in the floating glass tab bar.
+  /// On iPad it adapts into a sidebar with Read and Watch sections; the tab bar at the top
+  /// keeps the main pages and the rest live in the sidebar.
+  private var tabs: some View {
+    TabView(selection: $section) {
+      Tab("Home", systemImage: "house", value: AppSection.home) {
+        page(.home) { HomeView(go: go) }
       }
-      .padding(.horizontal, 18)
-      .frame(height: 68)
-      VStack(alignment: .leading, spacing: 5) {
-        padSidebarButton("Home", icon: "house", target: .home)
-        padSidebarButton("Read", icon: "text.alignleft", target: .feeds)
-        padSidebarButton("Saved", icon: "bookmark", target: .saved)
-        padSidebarButton("Watch", icon: "play.rectangle", target: .channels)
-        Menu {
-          if edition.isOut { Button("The Edition", systemImage: "newspaper") { go(.edition) } }
-          Button("Highlights", systemImage: "highlighter") { go(.highlights) }
-          Button("Discover", systemImage: "safari") { go(.discover) }
-          Button("Archive", systemImage: "archivebox") { go(.archive) }
-          Button("Trash", systemImage: "trash") { go(.trash) }
-          Button("Saved videos", systemImage: "bookmark") { go(.savedVideos) }
-          ForEach(collections) { collection in
-            Button(collection.name, systemImage: "folder") { go(.collection(collection.id)) }
+      .customizationID("home")
+
+      if wide {
+        TabSection("Read") {
+          padTab("Feeds", "text.alignleft", .feeds, inTabBar: true) { FeedsView() }
+          padTab("Saved", "bookmark", .saved, inTabBar: true) { SavedView(archive: false) }
+          if edition.isOut {
+            padTab("The Edition", "newspaper", .edition) { EditionView(onPutAway: { section = .feeds }) }
           }
-        } label: {
-          Label("More", systemImage: "ellipsis")
-            .font(.ui(14))
-            .foregroundStyle(Color.stMuted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 15)
-            .frame(height: 44)
+          padTab("Highlights", "highlighter", .highlights) { HighlightsView() }
+          padTab("Discover", "safari", .discover) { DiscoverView() }
+          padTab("Archive", "archivebox", .archive) { SavedView(archive: true) }
+          padTab("Trash", "trash", .trash) { SavedView(archive: false, trash: true) }
         }
-        .buttonStyle(.plain)
-      }
-      .padding(.horizontal, 10)
-      Spacer()
-      padSidebarButton("Settings", icon: "gearshape", target: .settings)
-        .padding(.horizontal, 10)
-        .padding(.bottom, 18)
-    }
-    .background(Color.stSurface)
-  }
+        .customizationID("read")
 
-  private func padSidebarButton(_ title: String, icon: String, target: AppSection) -> some View {
-    Button { go(target) } label: {
-      Label(title, systemImage: icon)
-        .font(.ui(14, section == target ? .semibold : .regular))
-        .foregroundStyle(section == target ? Color.stAccentText : Color.stInk2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 15)
-        .frame(height: 44)
-        .background(section == target ? Color.stSelected : Color.clear,
-                    in: RoundedRectangle(cornerRadius: Radius.sm))
-    }
-    .buttonStyle(.plain)
-    .accessibilityAddTraits(section == target ? .isSelected : [])
-  }
-
-  private var padCompactBar: some View {
-    HStack {
-      Menu {
-        Button("Home", systemImage: "house") { go(.home) }
-        Button("Read", systemImage: "text.alignleft") { go(.feeds) }
-        Button("Saved", systemImage: "bookmark") { go(.saved) }
-        Button("Watch", systemImage: "play.rectangle") { go(.channels) }
-        Button("Settings", systemImage: "gearshape") { go(.settings) }
-        Divider()
-        if edition.isOut { Button("The Edition") { go(.edition) } }
-        Button("Highlights") { go(.highlights) }
-        Button("Discover") { go(.discover) }
-        Button("Archive") { go(.archive) }
-        Button("Trash") { go(.trash) }
-        Button("Saved videos") { go(.savedVideos) }
-        ForEach(collections) { collection in Button(collection.name) { go(.collection(collection.id)) } }
-      } label: {
-        HStack(spacing: 9) {
-          Image("Mark").resizable().frame(width: 26, height: 26)
-            .clipShape(RoundedRectangle(cornerRadius: 5))
-          Text("Stash").font(.ui(18, .semibold))
-          Image(systemName: "chevron.down").font(.ui(10))
+        TabSection("Watch") {
+          padTab("Latest", "play.rectangle", .channels, inTabBar: true) { WatchView(kind: .channels) }
+          padTab("Saved videos", "bookmark", .savedVideos) { WatchView(kind: .saved) }
+          ForEach(collections) { collection in
+            padTab(collection.name, "folder", .collection(collection.id)) { WatchView(kind: .collection(collection)) }
+          }
         }
-      }
-      .accessibilityLabel("Choose section")
-      Spacer()
-      Button { capturing = true } label: { Label("Save a link", systemImage: "plus") }
-        .labelStyle(.iconOnly)
-    }
-    .buttonStyle(.plain)
-    .padding(.horizontal, 22)
-    .frame(height: 54)
-    .background(Color.stSurface)
-    .overlay(alignment: .bottom) { Rectangle().fill(Color.stLine).frame(height: 1) }
-  }
-
-  @ViewBuilder
-  private var padPage: some View {
-    switch section {
-    case .home: page(.home) { HomeView(go: go) }
-    case .feeds, .read: page(section) { FeedsView() }
-    case .saved: page(.saved) { SavedView(archive: false) }
-    case .edition: page(.edition) { EditionView(onPutAway: { section = .feeds }) }
-    case .highlights: page(.highlights) { HighlightsView() }
-    case .discover: page(.discover) { DiscoverView() }
-    case .archive: page(.archive) { SavedView(archive: true) }
-    case .trash: page(.trash) { SavedView(archive: false, trash: true) }
-    case .channels, .watch: page(section) { WatchView(kind: .channels) }
-    case .savedVideos: page(.savedVideos) { WatchView(kind: .saved) }
-    case .collection(let id):
-      if let collection = collections.first(where: { $0.id == id }) {
-        page(section) { WatchView(kind: .collection(collection)) }
+        .customizationID("watch")
       } else {
-        page(section) { WatchView(kind: .channels) }
+        Tab("Read", systemImage: "text.alignleft", value: AppSection.read) {
+          readRow.environment(\.isActivePage, section == .read)
+        }
+        .customizationID("read")
+        Tab("Watch", systemImage: "play.rectangle", value: AppSection.watch) {
+          watchRow.environment(\.isActivePage, section == .watch)
+        }
+        .customizationID("watch")
       }
-    case .settings: page(.settings) { SettingsView() }
+
+      Tab(value: AppSection.search, role: .search) {
+        SearchView()
+      }
+      .customizationID("search")
     }
+    .tabViewStyle(.sidebarAdaptable)
+    .tabViewCustomization($tabCustomization)
   }
 
-  /// Keyboard shortcuts for an iPad with a keyboard. Hold ⌘ to see them listed.
-  private var padShortcuts: some View {
-    Group {
-      Button("Home") { go(.home) }.keyboardShortcut("1", modifiers: .command)
-      Button("Feeds") { go(.feeds) }.keyboardShortcut("2", modifiers: .command)
-      Button("Saved") { go(.saved) }.keyboardShortcut("3", modifiers: .command)
-      Button("Watch") { go(.channels) }.keyboardShortcut("4", modifiers: .command)
-      Button("Settings") { go(.settings) }.keyboardShortcut(",", modifiers: .command)
-      Button("Save a Link") { capturing = true }.keyboardShortcut("n", modifiers: .command)
+  /// A page with its own place in the iPad sidebar. Only the main ones also sit in the tab bar.
+  private func padTab<Content: View>(
+    _ title: String, _ icon: String, _ value: AppSection, inTabBar: Bool = false,
+    @ViewBuilder _ content: @escaping () -> Content
+  ) -> some TabContent<AppSection> {
+    Tab(title, systemImage: icon, value: value) {
+      page(value) { content() }
     }
-    .opacity(0)
-    .allowsHitTesting(false)
-    .accessibilityHidden(true)
-    .disabled(showingEdition || showingPlayer || capturing)
+    .customizationID(value.key)
+    .defaultVisibility(inTabBar ? .automatic : .hidden, for: .tabBar)
   }
 
   /// Only the page in front checks for new posts and owns the toolbar.
@@ -365,6 +267,7 @@ struct MainView: View {
     if wide {
       if section == .read { section = readPage == .edition && !edition.isOut ? .feeds : readPage }
       if section == .watch { section = watchPage }
+      if section == .settings { section = .home }
     } else {
       switch section {
       case .feeds, .saved, .highlights, .discover, .archive, .trash:
@@ -376,27 +279,11 @@ struct MainView: View {
       case .channels, .savedVideos, .collection:
         watchPage = section
         section = .watch
+      case .settings:
+        section = .home
       default: break
       }
     }
-  }
-
-  private var phoneTabs: some View {
-    TabView(selection: $section) {
-      Tab("Home", systemImage: "house", value: AppSection.home) {
-        page(.home) { HomeView(go: go) }
-      }
-      Tab("Read", systemImage: "text.alignleft", value: AppSection.read) {
-        readRow.environment(\.isActivePage, section == .read)
-      }
-      Tab("Watch", systemImage: "play.rectangle", value: AppSection.watch) {
-        watchRow.environment(\.isActivePage, section == .watch)
-      }
-      Tab("Settings", systemImage: "gearshape", value: AppSection.settings) {
-        page(.settings) { SettingsView() }
-      }
-    }
-    .tabViewStyle(.sidebarAdaptable)
   }
 
   private var readRow: some View {
@@ -452,6 +339,8 @@ struct MainView: View {
   /// Goes to a part of the app. On iPhone, pages inside Read and Watch open their tab.
   private func go(_ target: AppSection) {
     #if os(iOS)
+    // Settings opens over the page you're on, from Home's toolbar or ⌘,.
+    if target == .settings { showingSettings = true; return }
     if wide {
       // On iPad every page has its own place in the sidebar.
       if target == .edition && !edition.isOut { showingEdition = true; return }
