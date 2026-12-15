@@ -1,25 +1,5 @@
 import SwiftUI
 
-/// A PDF opens in the system's viewer for now; this stands in its place.
-struct PDFOpener: View {
-  let item: LibraryItem
-  @Environment(\.openURL) private var openURL
-  @State private var opened = false
-
-  var body: some View {
-    EmptyBox(title: item.title, message: "PDFs open in your PDF viewer.", systemImage: "doc.richtext", boxed: false) {
-      if let url = URL(string: item.originalArticleUrl ?? item.url) {
-        Button("Open the PDF") { openURL(url) }.buttonStyle(.text)
-      }
-    }
-    .task(id: item.id) {
-      guard !opened, let url = URL(string: item.originalArticleUrl ?? item.url) else { return }
-      opened = true
-      openURL(url)
-    }
-  }
-}
-
 /// Opens an item: the player for videos, the reader for everything else.
 struct ItemDestination: View {
   let item: LibraryItem
@@ -33,11 +13,31 @@ struct ItemDestination: View {
   var body: some View {
     let actions = actions ?? ItemAction.defaults(for: item)
     if item.pageType == "FILE" {
-      PDFOpener(item: item)
+      PDFReaderScreen(item: item, actions: actions, perform: perform, embedded: embedded)
     } else if Watch.isVideo(item) {
       PlayerScreen(item: item, queue: queue.isEmpty ? [item] : queue, actions: actions, perform: perform, embedded: embedded, resumePlayback: resumePlayback, onMini: onClose)
     } else {
       ReaderScreen(item: item, actions: actions, perform: perform, embedded: embedded, onBack: onClose)
+    }
+  }
+}
+
+/// The reader for a library item in a list's reading pane: PDFs get the PDF reader, the rest the
+/// article reader.
+struct ListReader: View {
+  let item: LibraryItem
+  let actions: [ItemAction]
+  let perform: (ItemAction, LibraryItem) -> Void
+  var embedded = false
+  var paneControls = false
+  var onBack: (() -> Void)?
+  var onFocus: (() -> Void)?
+
+  var body: some View {
+    if item.pageType == "FILE" {
+      PDFReaderScreen(item: item, actions: actions, perform: perform, embedded: embedded)
+    } else {
+      ReaderScreen(item: item, actions: actions, perform: perform, embedded: embedded, paneControls: paneControls, onBack: onBack, onFocus: onFocus)
     }
   }
 }

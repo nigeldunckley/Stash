@@ -88,7 +88,7 @@ enum Library {
       .replacingOccurrences(of: "<", with: "&lt;")
     if item.kind == "pdf" {
       return """
-        <p>This is a PDF. It opens in your Mac's or device's PDF viewer.</p>
+        <p>This is a PDF. Open it from your library to read it here.</p>
         <p><a href="\(link)">Open the PDF</a></p>
         """
     }

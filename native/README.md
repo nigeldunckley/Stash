@@ -65,6 +65,12 @@ notarised and shared as a direct download. `Stash/PrivacyInfo.xcprivacy` is the 
   so Undo cancels it during that interval; there's no bulk way to make posts unseen again.
 - **Discover** shows new suggestions first. Expired trials are grouped below them, with
   Keep and Stop following actions. Suggestions retain their source explanations.
+  They're worked out on the device: a site you've saved, archived or opened from a feed two or
+  more times and don't follow is looked up (its feed is found from one of its articles), then
+  suggested with its latest posts. Follow, Try for a week, Stop following and Dismiss are kept
+  in one synced setting (`discover`). Suggestions start off; Discover has a button to turn them
+  on. Each visit looks up the feeds of up to four new sites. Sites like YouTube, Reddit and
+  GitHub are never suggested.
 - **Watch** keeps the player, position and current queue when moving between the full player,
   mini player, floating window and Picture in Picture. Up next can be reordered for the current
   session. It advances through the queue once and stops at the end. Failed position saves
@@ -125,7 +131,7 @@ worked out from its link, so two devices fetching the same post write one item.
   - on coming back to the app, if the last run was over 10 minutes ago;
   - on pull to refresh (or ⌘R) in Feeds, Home and Watch;
   - straight after following a feed or channel;
-  - every 15 minutes while the Mac app is open;
+  - every 15 minutes while the Mac app is running, window open or not;
   - in the background on iPhone and iPad (`BGAppRefreshTask` `com.nigeldunckley.stash.feeds`,
     asked for every 30 minutes; iOS decides when it actually runs).
 - **How:**
@@ -147,13 +153,17 @@ worked out from its link, so two devices fetching the same post write one item.
 - **OPML:** Settings › Feeds imports (skipping feeds you already follow) and exports, grouped by
   Watch collection.
 - **Limits:**
-  - the Mac only fetches while Stash is open;
+  - the Mac only fetches while Stash is running (quit with ⌘Q stops it);
   - iOS background refresh is best-effort, and doesn't run when the app has been force-quit
     or Low Power Mode is on;
   - each feed brings in what it currently lists, so there's no backfill of older posts;
   - feeds over 10 MB are skipped.
-- **Follow-up:** a Mac login-item helper that fetches while the app is closed, ready for
-  notifications in Phase 5.
+- **Mac, window closed:** closing the last window doesn't quit Stash, and the 15-minute fetch
+  timer lives in the app delegate (`Store/Feeds/MacBackground.swift`), not in a window, so feeds,
+  new-video notifications and The Edition carry on until you quit with ⌘Q. Settings › On this Mac ›
+  Open Stash at login registers the app as a login item (`SMAppService.mainApp`), and a login
+  launch hides the window. This replaces the separate login-item helper planned earlier: it's one
+  process, so there's no second program writing the CloudKit-synced library.
 - **Debug check:** Debug builds can be run with
   `STASH_FEED_CHECK_FOLLOW="<addresses>"` (and optionally `STASH_FEED_CHECK_UNFOLLOW`). The app
   then follows the feeds, fetches twice and prints what it stored.
@@ -177,8 +187,15 @@ Saving a link stores it as PROCESSING. This device then fills it in (`Store/Arti
   with Try again (which downloads it again) and Open original.
 - **YouTube links** go to Watch. Their title, channel and thumbnail come from YouTube's public
   oEmbed endpoint, with no API key; without it they still play.
-- **PDFs** are kept as items that open in the system's PDF viewer. Reading them in Stash is a
-  follow-up.
+- **PDFs** are kept as items and read in the app with PDFKit (`Reader/PDFReaderScreen.swift`):
+  - the file is downloaded the first time you open it into the caches folder (`PDFStore`), so it
+    opens at once afterwards and offline; the system may clear it, and it's fetched again;
+  - files over 150 MB, and addresses that don't give a PDF, show an error with Try again and Open
+    in your PDF viewer;
+  - the page you're on is kept (a percentage, with the page in the anchor) a moment after you stop
+    turning pages, and synced like article progress, so it reopens where you left off. The
+    last page counts as finished. Opening on the saved page isn't counted as reading;
+  - highlights, search inside the document and reading the text aloud aren't in yet.
 - **The queue** (`ArticleQueue`) fills in two items at a time:
   - at launch and on coming back to the app;
   - straight after a save;
@@ -310,11 +327,6 @@ Settings › Notifications (per device); the system asks for permission the firs
   It only fires when a run happens: on the Mac while Stash is open, on iPhone and iPad when iOS
   lets the background refresh run.
 - Banners don't show while Stash is the frontmost app.
-
-### Paused until later phases
-
-- The Edition's notifications (Phase 5), and Discover's suggestions (later). Discover says it's coming
-  back soon.
 
 There's no import from the old server: the library starts empty.
 

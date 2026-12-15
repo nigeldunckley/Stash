@@ -216,7 +216,7 @@ struct ItemListView<Tools: View>: View {
   @ViewBuilder
   private var readerPane: some View {
     if let selection {
-      ReaderScreen(
+      ListReader(
         item: selection, actions: readerActions(for: selection), perform: perform,
         embedded: true, paneControls: true,
         onBack: { self.selection = nil; readerFocus = false },
@@ -238,7 +238,7 @@ struct ItemListView<Tools: View>: View {
   private var pushingList: some View {
     listColumn
       .navigationDestination(item: $selection) { item in
-        ReaderScreen(item: item, actions: readerActions(for: item), perform: perform)
+        ListReader(item: item, actions: readerActions(for: item), perform: perform)
           .unfoldDestination(item, in: unfold)
       }
   }
@@ -298,7 +298,7 @@ struct ItemListView<Tools: View>: View {
   @ViewBuilder
   private var padReader: some View {
     if let selection {
-      ReaderScreen(
+      ListReader(
         item: selection, actions: readerActions(for: selection), perform: perform,
         paneControls: true, onBack: { self.selection = nil }
       )

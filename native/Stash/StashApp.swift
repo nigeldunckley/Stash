@@ -14,6 +14,8 @@ struct StashApp: App {
   @AppStorage("mobileAppearance") private var mobileAppearance = "dark"
   #endif
   #if os(macOS)
+  /// The feed timer, and opening at login, outlive the window.
+  @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
   /// Shared with the Mac sidebar, so ⌃⌘S and its strip button stay in step.
   @AppStorage("sidebarHidden") private var sidebarHidden = false
   #endif
@@ -48,7 +50,7 @@ struct StashApp: App {
         .preferredColorScheme(mobileAppearance == "system" ? nil : mobileAppearance == "light" ? .light : .dark)
         #endif
         // Feeds are fetched on this device: at launch, on coming back to the app (if the last
-        // run was a while ago) and, on the Mac, every 15 minutes while it's open.
+        // run was a while ago) and, on the Mac, every 15 minutes while it's running (MacAppDelegate).
         .task {
           // Saved links (including ones the extensions left) are filled in on this device.
           ArticleQueue.shared.listenForExtensions()
@@ -69,11 +71,6 @@ struct StashApp: App {
           Task { _ = try? await Library.save(url: address) }
         }
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
-        #if os(macOS)
-        .onReceive(Timer.publish(every: FeedSchedule.macInterval, on: .main, in: .common).autoconnect()) { _ in
-          Task { await FeedFetcher.shared.refresh() }
-        }
-        #endif
     }
     .onChange(of: scenePhase) { _, phase in
       switch phase {
