@@ -13,6 +13,9 @@ struct HomeView: View {
   @State private var videos: [LibraryItem] = []
   @State private var upNext: [LibraryItem] = []
   @State private var continuingVideos: [LibraryItem] = []
+  /// Items opened while an item is open from Home. They keep their place in the column beside
+  /// it (seen, started or watched), until you go back to Home.
+  @State private var opened: Set<String> = []
   @State private var upNextError: String?
   @State private var contentWidth: CGFloat = 1100
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -196,6 +199,8 @@ struct HomeView: View {
   }
 
   private func show(_ item: LibraryItem) {
+    opened.insert(item.id)
+    if peekSource == .feeds { feeds.keep(item) }
     markSeen(item)
     withAnimation(reduceMotion ? StashMotion.fade : StashMotion.change) { peek = item }
     #if os(macOS)
@@ -1269,7 +1274,19 @@ struct HomeView: View {
   /// A short preview of new videos from your channels.
   private func loadVideos() async {
     guard let page = try? await Library.search(Self.videosQuery, first: 12) else { return }
-    videos = page.items
+    videos = await keepingOpened(page.items, previous: videos)
+  }
+
+  /// `fresh` with the opened items it left out put back where they were, as they are now.
+  /// Archived and deleted items stay out.
+  private func keepingOpened(_ fresh: [LibraryItem], previous: [LibraryItem]) async -> [LibraryItem] {
+    let found = Set(fresh.map(\.id))
+    let missing = previous.filter { opened.contains($0.id) && !found.contains($0.id) }
+    guard !missing.isEmpty else { return fresh }
+    let ids = missing.map(\.id).joined(separator: ",")
+    guard let page = try? await Library.search("includes:\(ids) -in:archive", first: missing.count) else { return fresh }
+    let current = Dictionary(page.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    return ItemList.merge(fresh, keeping: previous, fresh: current)
   }
 
   /// Anything you've started, then your newest unread saves.
@@ -1279,13 +1296,15 @@ struct HomeView: View {
       async let unread = Library.search("in:inbox use:folders is:unread -type:video sort:saved-desc", first: 8)
       let (started, fresh) = try await (reading, unread)
       var seen = Set<String>()
-      upNext = (started.items + fresh.items)
+      let next = (started.items + fresh.items)
         .filter { seen.insert($0.id).inserted && $0.progress < ReadingProgress.finished && !$0.isArchived }
         .prefix(edition.state?.upNext ?? 5).map { $0 }
+      upNext = await keepingOpened(next, previous: upNext)
       upNextError = nil
     } catch { upNextError = "Couldn't update your saved articles. Try again." }
     if let page = try? await Library.search("use:folders type:video is:reading sort:updated-desc", first: 6) {
-      continuingVideos = page.items.filter { !$0.isArchived && $0.progress < ReadingProgress.finished }
+      let continuing = page.items.filter { !$0.isArchived && $0.progress < ReadingProgress.finished }
+      continuingVideos = await keepingOpened(continuing, previous: continuingVideos)
     }
   }
 
@@ -1329,6 +1348,12 @@ struct HomeView: View {
 
   private func close() {
     peek = nil
+    // Back on Home, what you've read or watched moves on.
+    if !opened.isEmpty {
+      opened = []
+      feeds.forgetOpened()
+      Task { await loadVideos(); await loadUpNext() }
+    }
     #if os(macOS)
     selectedID = nil
     listFocused = true

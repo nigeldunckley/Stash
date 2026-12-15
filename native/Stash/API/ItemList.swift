@@ -211,6 +211,13 @@ final class ItemList {
     if items.contains(where: { $0.id == item.id }) { opened.insert(item.id) }
   }
 
+  /// Lets opened items go, so the next reload shows the list as it is.
+  func forgetOpened() {
+    guard !opened.isEmpty else { return }
+    opened = []
+    invalidate()
+  }
+
   /// An opened item that no longer matches the list: it's still here, but dealt with.
   func isKept(_ item: LibraryItem) -> Bool { keptOnly.contains(item.id) }
   private(set) var keptOnly: Set<String> = []
