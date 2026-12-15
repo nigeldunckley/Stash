@@ -45,5 +45,9 @@ swiftc -swift-version 5 -parse-as-library \
   native/Shared/YouTubeLink.swift native/Tests/YouTubeRegression.swift \
   -o "$stash_test_dir/youtube-regression"
 "$stash_test_dir/youtube-regression"
+swiftc -swift-version 5 -parse-as-library \
+  native/Stash/Store/Articles/PDFStore.swift native/Tests/PDFRegression.swift \
+  -o "$stash_test_dir/pdf-regression"
+"$stash_test_dir/pdf-regression"
 node native/Tests/reader-bridge.cjs
 node native/Tests/player-captions.cjs

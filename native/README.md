@@ -177,8 +177,15 @@ Saving a link stores it as PROCESSING. This device then fills it in (`Store/Arti
   with Try again (which downloads it again) and Open original.
 - **YouTube links** go to Watch. Their title, channel and thumbnail come from YouTube's public
   oEmbed endpoint, with no API key; without it they still play.
-- **PDFs** are kept as items that open in the system's PDF viewer. Reading them in Stash is a
-  follow-up.
+- **PDFs** are kept as items and read in the app with PDFKit (`Reader/PDFReaderScreen.swift`):
+  - the file is downloaded the first time you open it into the caches folder (`PDFStore`), so it
+    opens at once afterwards and offline; the system may clear it, and it's fetched again;
+  - files over 150 MB, and addresses that don't give a PDF, show an error with Try again and Open
+    in your PDF viewer;
+  - the page you're on is kept (a percentage, with the page in the anchor) a moment after you stop
+    turning pages, and synced like article progress, so it reopens where you left off. The
+    last page counts as finished. Opening on the saved page isn't counted as reading;
+  - highlights, search inside the document and reading the text aloud aren't in yet.
 - **The queue** (`ArticleQueue`) fills in two items at a time:
   - at launch and on coming back to the app;
   - straight after a save;
