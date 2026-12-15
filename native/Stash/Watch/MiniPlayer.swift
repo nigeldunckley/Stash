@@ -164,6 +164,49 @@ struct MiniPlayer: View {
   #endif
 }
 
+#if os(iOS)
+/// iPhone's mini player: the system's tab bar accessory, as in Music and Podcasts. It sits above
+/// the floating tab bar, and when the bar minimizes on scroll it collapses inline beside it.
+/// The system draws the glass, so this has no background of its own.
+struct MiniAccessory: View {
+  let onExpand: () -> Void
+  @Environment(PlayerController.self) private var player
+  @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+  var body: some View {
+    if let item = player.item {
+      HStack(spacing: 10) {
+        PlayerWebView(webView: player.webView, active: player.host == .mini)
+          .frame(width: inline ? 40 : 64, height: inline ? 24 : 36)
+          .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+          .allowsHitTesting(false)
+        Text(item.title)
+          .font(.ui(13, .medium, relativeTo: .subheadline))
+          .foregroundStyle(Color.stInk)
+          .lineLimit(1)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        Button { player.toggle() } label: {
+          Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").frame(width: 36, height: 36)
+        }
+        .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+        if !inline {
+          Button { player.skip(10) } label: { Image(systemName: "goforward.10").frame(width: 36, height: 36) }
+            .accessibilityLabel("Forward 10 seconds")
+        }
+      }
+      .buttonStyle(.plain)
+      .padding(.horizontal, 14)
+      .contentShape(Rectangle())
+      .onTapGesture(perform: onExpand)
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("Now playing: \(item.title)")
+    }
+  }
+
+  private var inline: Bool { placement == .inline }
+}
+#endif
+
 /// Back 10 seconds, play or pause, forward 10 seconds and next, for the mini player and the
 /// floating window.
 struct PlayerControls: View {

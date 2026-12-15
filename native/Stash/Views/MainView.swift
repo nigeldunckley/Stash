@@ -147,13 +147,13 @@ struct MainView: View {
 
   private var shell: some View {
     tabs
-    // The video you left, just above the tab bar (on iPad, in the corner).
-    .overlay(alignment: wide ? .bottomTrailing : .bottom) {
-      if player.host == .mini {
+    // The video you left: on iPhone the tab bar's accessory (see `tabs`), on iPad a card in
+    // the corner.
+    .overlay(alignment: .bottomTrailing) {
+      if wide, player.host == .mini {
         MiniPlayer(onExpand: { showingPlayer = true })
-          .frame(maxWidth: wide ? 460 : nil)
-          .padding(.horizontal, wide ? 20 : 10)
-          .padding(.bottom, wide ? 20 : 58)
+          .frame(maxWidth: 460)
+          .padding(20)
           .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
       }
     }
@@ -243,6 +243,11 @@ struct MainView: View {
     }
     .tabViewStyle(.sidebarAdaptable)
     .tabViewCustomization($tabCustomization)
+    // The tab bar slims down as you scroll, and the mini player folds in beside it.
+    .tabBarMinimizeBehavior(.onScrollDown)
+    .tabViewBottomAccessory(isEnabled: !wide && player.host == .mini) {
+      MiniAccessory(onExpand: { showingPlayer = true })
+    }
   }
 
   /// A page with its own place in the iPad sidebar. Only the main ones also sit in the tab bar.
