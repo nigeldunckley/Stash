@@ -3,6 +3,11 @@
 <plist version="1.0">
 <dict>
 	<!-- Stash only uses HTTPS, which is exempt, so TestFlight and notarisation don't ask about encryption. -->
+	<!-- Built in from Secrets.xcconfig (see Stash.xcconfig); empty when that file is missing. -->
+	<key>YouTubeAPIKey</key>
+	<string>$(YOUTUBE_API_KEY)</string>
+	<key>GoogleClientID</key>
+	<string>$(GOOGLE_CLIENT_ID)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<!-- Lets animations run at 120fps on iPhones with ProMotion (Mac and iPad do already). -->

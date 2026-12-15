@@ -269,8 +269,17 @@ did. Stash ships with no key. Channel feeds (new videos) never need one.
   - **Google Takeout:** export "YouTube and YouTube Music › subscriptions" at
     takeout.google.com and choose `subscriptions.csv`. Needs no key or client id.
   - Both skip channels you already follow, and never change anything on YouTube.
-- **Keys:** the API key and OAuth client id are kept in the Keychain and synced by iCloud
-  Keychain (`YouTubeKeys`), so they're entered on one device.
+- **Keys:** built into the app from `native/Secrets.xcconfig`, which git ignores (the repository
+  is public). `Stash.xcconfig` includes it if it's there:
+
+  ```
+  YOUTUBE_API_KEY = AIza…
+  GOOGLE_CLIENT_ID = 1234-abc.apps.googleusercontent.com
+  ```
+
+  Without the file the app builds with neither, and Settings › YouTube asks for them; those are
+  kept in the Keychain and synced by iCloud Keychain (`YouTubeKeys`). Anything entered in
+  Settings wins over a built-in key.
 - **No transcripts:** the API only lets a video's owner download captions, and Stash doesn't
   read them from YouTube's pages. Captions are in the player.
 
@@ -279,11 +288,12 @@ did. Stash ships with no key. Channel feeds (new videos) never need one.
 1. At console.cloud.google.com create a project (or use an existing one), then APIs & Services ›
    Library › **YouTube Data API v3** › Enable.
 2. APIs & Services › Credentials › Create credentials › **API key**. Restricting it to the
-   YouTube Data API v3 is a good idea. Paste it in Stash › Settings › YouTube › API key.
+   YouTube Data API v3 is a good idea. Put it in `native/Secrets.xcconfig` as `YOUTUBE_API_KEY`
+   (or paste it in Stash › Settings › YouTube › API key).
 3. For importing: OAuth consent screen › External, add yourself as a test user and the
    `youtube.readonly` scope. Then Credentials › Create credentials › OAuth client ID ›
-   **iOS**, bundle id `com.nigeldunckley.stash`. Paste its client id (ending
-   `.apps.googleusercontent.com`) in Settings › YouTube. The same id works on the Mac.
+   **iOS**, bundle id `com.nigeldunckley.stash`. Put its client id (ending
+   `.apps.googleusercontent.com`) in `Secrets.xcconfig` as `GOOGLE_CLIENT_ID`, or in Settings › YouTube. The same id works on the Mac.
 
 ### Paused until later phases
 

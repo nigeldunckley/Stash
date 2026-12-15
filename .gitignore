@@ -75,3 +75,6 @@ tsconfig.tsbuildinfo
 # Deployment secrets
 deploy/.env
 deploy/status/
+
+# Built-in keys for the native app (see native/Stash.xcconfig)
+native/Secrets.xcconfig
