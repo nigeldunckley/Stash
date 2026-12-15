@@ -59,6 +59,6 @@ extension View {
 }
 
 extension LibraryItem {
-  /// Started but not finished: between 3% and 97%.
-  var isPartRead: Bool { progress >= 0.03 && progress <= 0.97 }
+  /// Started but not finished: from 3% up to the point it counts as read.
+  var isPartRead: Bool { progress >= 0.03 && progress < ReadingProgress.finished }
 }

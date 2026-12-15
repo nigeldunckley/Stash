@@ -30,6 +30,10 @@ final class ItemList {
   private var departed: [String: Int] = [:]
   /// Items marked seen while this list is open.
   private(set) var seen: Set<String> = []
+  /// Items opened from this list. They keep their place while the list is open, even once
+  /// they no longer match it (a post read in Unseen, an article started in Unread), so opening
+  /// something never makes it vanish. Only archiving, deleting or saving takes it away.
+  private(set) var opened: Set<String> = []
   /// When items that turned up while the list was open arrived, for the Wire's typing-in.
   private(set) var arrivals: [String: Date] = [:]
 
@@ -46,6 +50,8 @@ final class ItemList {
       total = nil
       removed = []
       seen = []
+      opened = []
+      keptOnly = []
       cursor = nil
       error = nil
     }
@@ -71,9 +77,11 @@ final class ItemList {
         guard next.pageInfo.endCursor != cursor else { break }
         page = next
       }
+      let (withOpened, kept) = await keepingOpened(refreshed, query: query)
       guard request == generation, !Task.isCancelled else { return }
       loadedQuery = query
-      items = refreshed
+      items = withOpened
+      keptOnly = kept
       total = page.pageInfo.totalCount
       cursor = page.pageInfo.endCursor
       hasMore = page.pageInfo.hasNextPage
@@ -178,6 +186,7 @@ final class ItemList {
   }
 
   func remove(_ item: LibraryItem) {
+    if opened.remove(item.id) != nil { departedOpened.insert(item.id) }
     if let index = items.firstIndex(where: { $0.id == item.id }) { departed[item.id] = index }
     if removed.insert(item.id).inserted, let count = total { total = max(0, count - 1) }
   }
@@ -193,7 +202,47 @@ final class ItemList {
       total = count + 1
     }
     departed[item.id] = nil
+    if departedOpened.remove(item.id) != nil { opened.insert(item.id) }
   }
   func markSeen(_ item: LibraryItem) { seen.insert(item.id) }
+
+  /// Notes that an item was opened from this list, so it stays put (see `opened`).
+  func keep(_ item: LibraryItem) {
+    if items.contains(where: { $0.id == item.id }) { opened.insert(item.id) }
+  }
+
+  /// An opened item that no longer matches the list: it's still here, but dealt with.
+  func isKept(_ item: LibraryItem) -> Bool { keptOnly.contains(item.id) }
+  private(set) var keptOnly: Set<String> = []
+  /// Opened items taken away by an action, so Undo can keep them again.
+  private var departedOpened: Set<String> = []
+
+  /// Puts opened items that a reload left out back where they were, as they are now. Anything
+  /// archived or deleted since stays out. Answers the list and which items are only kept.
+  private func keepingOpened(_ refreshed: [LibraryItem], query: String) async -> ([LibraryItem], Set<String>) {
+    guard query == loadedQuery else { return (refreshed, []) }
+    let found = Set(refreshed.map(\.id))
+    let missing = items.filter { opened.contains($0.id) && !found.contains($0.id) && !removed.contains($0.id) }
+    guard !missing.isEmpty else { return (refreshed, []) }
+    let ids = missing.map(\.id).joined(separator: ",")
+    guard let current = try? await search("includes:\(ids) -in:archive", nil, missing.count) else {
+      return (refreshed, [])
+    }
+    let fresh = Dictionary(current.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    return (Self.merge(refreshed, keeping: items, fresh: fresh), Set(fresh.keys))
+  }
+
+  /// `refreshed` with each item of `fresh` put back after the row it followed in `previous`.
+  static func merge(_ refreshed: [LibraryItem], keeping previous: [LibraryItem], fresh: [String: LibraryItem]) -> [LibraryItem] {
+    var result = refreshed
+    for (index, old) in previous.enumerated() {
+      guard let kept = fresh[old.id], !result.contains(where: { $0.id == kept.id }) else { continue }
+      // The nearest row above it that's still in the list; failing that, the top.
+      let anchor = previous[..<index].reversed().first { above in result.contains { $0.id == above.id } }
+      let position = anchor.flatMap { above in result.firstIndex { $0.id == above.id } }.map { $0 + 1 } ?? 0
+      result.insert(kept, at: position)
+    }
+    return result
+  }
   func isUnseen(_ item: LibraryItem) -> Bool { item.seenAt == nil && !seen.contains(item.id) }
 }

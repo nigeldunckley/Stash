@@ -260,13 +260,36 @@ final class PlayerController: NSObject {
     guard let item, trackingAllowed else { return }
     Watch.positions[item.id] = Int(time)
     if abs(time - savedTime) >= 10 { savePosition() }
-    if duration > 0, time / duration >= 0.9, !watched.contains(item.id) {
+    if duration > 0, time / duration >= ReadingProgress.finished, !watched.contains(item.id) {
       watched.insert(item.id)
       Task {
         do {
+          let wasWatched = item.progress >= ReadingProgress.finished
           try await Watch.markWatched(item.id)
           LibraryChanges.shared.publish()
+          if !wasWatched, !item.isArchived, !item.isDeleted { Self.offerArchive(item) }
         } catch { watched.remove(item.id); syncError = "Couldn't save your watched status. It will retry." }
+      }
+    }
+  }
+
+  /// Watched most of the way: offer to archive it, never forced, with Undo after.
+  private static func offerArchive(_ item: LibraryItem) {
+    let toaster = Toaster.shared
+    toaster.show("Watched", action: "Archive") {
+      Task {
+        do {
+          try await Library.setArchived(item.id, true)
+          Moments.shared.archivedOffList(item)
+          toaster.show("Archived", undo: {
+            Task {
+              do { try await Library.setArchived(item.id, false) }
+              catch { toaster.show("Couldn't move this video back. Try again.") }
+            }
+          })
+        } catch {
+          toaster.show("Couldn't archive this video. Try again.")
+        }
       }
     }
   }

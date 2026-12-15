@@ -1280,12 +1280,12 @@ struct HomeView: View {
       let (started, fresh) = try await (reading, unread)
       var seen = Set<String>()
       upNext = (started.items + fresh.items)
-        .filter { seen.insert($0.id).inserted && $0.progress < 0.9 && !$0.isArchived }
+        .filter { seen.insert($0.id).inserted && $0.progress < ReadingProgress.finished && !$0.isArchived }
         .prefix(edition.state?.upNext ?? 5).map { $0 }
       upNextError = nil
     } catch { upNextError = "Couldn't update your saved articles. Try again." }
     if let page = try? await Library.search("use:folders type:video is:reading sort:updated-desc", first: 6) {
-      continuingVideos = page.items.filter { !$0.isArchived && $0.progress < 0.9 }
+      continuingVideos = page.items.filter { !$0.isArchived && $0.progress < ReadingProgress.finished }
     }
   }
 

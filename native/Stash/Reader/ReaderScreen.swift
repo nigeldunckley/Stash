@@ -25,6 +25,8 @@ struct ReaderScreen: View {
   /// Made when the screen first appears, rather than every time SwiftUI rebuilds this view.
   @State private var reader: ReaderController?
   @State private var loadError: String?
+  /// The article the "Finished" offer to archive has been made for, so it comes once.
+  @State private var offeredFinish: String?
   @AppStorage("readerFontSize") private var fontSize = 20
   @AppStorage("readerFont") private var fontFamily = "Newsreader"
   @AppStorage("readerWidth") private var lineWidth = 640
@@ -65,6 +67,33 @@ struct ReaderScreen: View {
     .onChange(of: typeScale) { _, _ in updateSize() }
     .onChange(of: fontFamily) { _, font in reader?.send("updateFontFamily", ["fontFamily": font]) }
     .onChange(of: lineWidth) { _, width in reader?.send("stashReaderWidth", ["width": width]) }
+    .onChange(of: reader?.progress ?? 0) { old, new in offerArchiveIfFinished(from: old, to: new) }
+  }
+
+  /// A button's tooltip, with its key on Mac.
+  private static func help(for action: ItemAction, item: LibraryItem) -> String {
+    #if os(macOS)
+    if action == .archive || action == .unarchive { return "\(action.title(for: item)) (⌘⌫)" }
+    #endif
+    return action.title(for: item)
+  }
+
+  /// Most of the way through, the article counts as read. If it wasn't read before, offer to
+  /// archive it (once, and never forced): it stays in Saved unless you take the offer.
+  private func offerArchiveIfFinished(from old: Double, to new: Double) {
+    let item = current
+    guard onScreen, isActivePage, reader?.isReady == true,
+          old < ReadingProgress.finished, new >= ReadingProgress.finished,
+          offeredFinish != item.id, item.progress < ReadingProgress.finished,
+          !item.isArchived, !item.isDeleted else { return }
+    offeredFinish = item.id
+    toaster.show("Finished", action: "Archive") {
+      if currentActions.contains(.archive), next == nil {
+        perform(.archive, item)
+      } else {
+        colophonPicked("archive", item: item)
+      }
+    }
   }
 
   private var phoneReadingBar: Bool {
@@ -201,7 +230,8 @@ struct ReaderScreen: View {
       HStack(spacing: 12) {
         if let onBack { Button(action: onBack) { Label("Back", systemImage: "chevron.left") }.help("Back to the list") }
         ForEach(currentActions.filter { $0 != .delete }, id: \.self) { action in
-          Button { perform(action, current) } label: { Label(action.title(for: current), systemImage: action.systemImage) }.help(action.title(for: current))
+          Button { perform(action, current) } label: { Label(action.title(for: current), systemImage: action.systemImage) }
+            .help(Self.help(for: action, item: current))
         }
         Spacer(minLength: 4)
         ReaderTextButton()
@@ -348,7 +378,7 @@ struct ReaderScreen: View {
 
   /// What to read next, in Home's Up next order: something you've started, then the newest save.
   private static func nextUp(after item: LibraryItem) async -> LibraryItem? {
-    let open: (LibraryItem) -> Bool = { $0.id != item.id && !$0.isArchived && $0.progress < 0.9 }
+    let open: (LibraryItem) -> Bool = { $0.id != item.id && !$0.isArchived && $0.progress < ReadingProgress.finished }
     let started = try? await Library.search("in:inbox use:folders -type:video is:reading sort:read-desc", first: 4)
     if let found = started?.items.first(where: open) { return found }
     let newest = try? await Library.search("in:inbox use:folders -type:video is:unread sort:saved-desc", first: 4)

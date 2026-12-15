@@ -56,6 +56,12 @@ notarised and shared as a direct download. `Stash/PrivacyInfo.xcprivacy` is the 
 - **Saved** supports All, Unread and In progress, plus search. Add link opens the same save
   form throughout the app. Failed saves keep the address; accepted links show when the
   article is being prepared.
+- **Opening an item never makes it vanish.** It keeps its place in the list until you leave
+  the page, dimmed once it no longer fits the filter (a post read in Unseen, an article started
+  in Unread). An article counts as read at 90%, and a video as watched; at that point Stash
+  offers to archive it (a "Finished · Archive" message, never automatic). Archive by swiping
+  left on iPhone and iPad, from the right-click menu, or with ⌘⌫ (or E with the list focused)
+  on Mac; every removal offers Undo, and Archive has Move to Saved.
 - **Reader** has font, text size and line width controls, Share, Open original and the item's
   actions. On Mac, the list and reader share a resizable split once the content area reaches
   800 points. Drag the divider or use its accessibility adjustment. Smaller windows show
