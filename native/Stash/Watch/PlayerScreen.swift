@@ -23,6 +23,11 @@ struct PlayerScreen: View {
   @State private var screenID = UUID()
   @State private var opened = false
   @State private var draggingID: String?
+  /// iPhone: Up next, Chapters and About open in a sheet over the stage.
+  @State private var showingContextSheet = false
+  #if os(iOS)
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
+  #endif
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private enum PlayerTab: String, CaseIterable, Identifiable {
@@ -49,9 +54,22 @@ struct PlayerScreen: View {
     #endif
   }
 
+  /// iPhone on its side: the video takes the whole screen.
+  private var fullScreenStage: Bool {
+    #if os(iOS)
+    phonePlayer && !embedded && verticalSizeClass == .compact
+    #else
+    false
+    #endif
+  }
+
   var body: some View {
     GeometryReader { geometry in
-      if geometry.size.width >= splitWidth {
+      if fullScreenStage {
+        video
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(Color.black)
+      } else if geometry.size.width >= splitWidth {
         HStack(spacing: 0) {
           ScrollView { mainColumn.padding(24) }
           if showsContext {
@@ -63,19 +81,28 @@ struct PlayerScreen: View {
         VStack(spacing: 0) {
           video
           playbackTimeline.padding(.horizontal, 16).padding(.top, 10)
-          controls.padding(.horizontal, 16).padding(.top, 6)
+          controls.padding(.horizontal, 16).padding(.top, 4)
           ScrollView {
             VStack(alignment: .leading, spacing: 16) {
               details
-              tabs
+              if phonePlayer { contextButtons } else { tabs }
             }
             .padding(16)
           }
         }
       }
     }
-    .background(Color.stPage)
+    .background(fullScreenStage ? Color.black : Color.stPage)
     .modifier(ScreenChrome(embedded: embedded, title: phonePlayer ? "Watch" : current.source) { toolbar })
+    #if os(iOS)
+    .ignoresSafeArea(edges: fullScreenStage ? .all : [])
+    .toolbar(fullScreenStage ? .hidden : .automatic, for: .navigationBar)
+    .statusBarHidden(fullScreenStage)
+    .persistentSystemOverlays(fullScreenStage ? .hidden : .automatic)
+    .animation(reduceMotion ? nil : StashMotion.layout(reduceMotion: false), value: fullScreenStage)
+    .onChange(of: fullScreenStage) { _, full in if full { showingContextSheet = false } }
+    .sheet(isPresented: $showingContextSheet) { contextSheet }
+    #endif
     .onChange(of: current.id) { _, _ in scrubbingTime = nil }
     .onAppear {
       guard isActivePage else { return }
@@ -193,31 +220,36 @@ struct PlayerScreen: View {
     }
   }
 
+  /// The scrubber, with a gap at each chapter. Dragging shows the chapter and time above it.
   private var playbackTimeline: some View {
-    Slider(value: Binding(
-      get: { min(scrubbingTime ?? player.time, max(player.duration, 1)) },
-      set: { scrubbingTime = $0 }
-    ), in: 0...max(player.duration, 1), onEditingChanged: { editing in
-      if !editing, let time = scrubbingTime {
+    ChapterScrubber(
+      time: player.time,
+      duration: player.duration,
+      chapters: Watch.chapters(current.description),
+      onScrub: { scrubbingTime = $0 },
+      onCommit: { time in
         player.seek(to: time)
         scrubbingTime = nil
       }
-    })
-      .tint(Color.stAccent)
-      .disabled(player.duration <= 0)
-      .accessibilityLabel("Playback position")
-      .accessibilityValue("\(Watch.timecode(scrubbingTime ?? player.time)) of \(Watch.timecode(player.duration))")
+    )
+    .disabled(player.duration <= 0)
+    // Its time label shows below it, over the controls.
+    .zIndex(1)
   }
 
+  /// Play and skip, the time, and the player's options, as glass buttons under the stage.
+  /// They stay off the video itself: YouTube doesn't allow anything drawn over its player.
   private var controls: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 12) { playbackButtons; playbackTime; Spacer(); playbackOptions }
-      VStack(alignment: .leading, spacing: 4) {
-        HStack(spacing: 12) { playbackButtons; Spacer(); playbackTime }
-        HStack(spacing: 12) { Spacer(); playbackOptions }
+    GlassEffectContainer(spacing: 10) {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 10) { playbackButtons; playbackTime; Spacer(minLength: 8); playbackOptions }
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(spacing: 10) { playbackButtons; Spacer(minLength: 8); playbackTime }
+          HStack(spacing: 10) { Spacer(); playbackOptions }
+        }
       }
     }
-    .buttonStyle(.borderless)
+    .buttonStyle(.playerGlass)
     .font(.ui(17, relativeTo: .title3))
   }
 
@@ -225,7 +257,7 @@ struct PlayerScreen: View {
     #if os(iOS)
     44
     #else
-    28
+    32
     #endif
   }
 
@@ -239,8 +271,11 @@ struct PlayerScreen: View {
     Button { player.skip(-10) } label: { Image(systemName: "gobackward.10").frame(width: target, height: target) }
       .keyboardShortcut(.leftArrow, modifiers: []).help("Back 10 seconds").accessibilityLabel("Back 10 seconds")
     Button { player.toggle() } label: {
-      Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").frame(width: target, height: target)
+      Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+        .contentTransition(.symbolEffect(.replace))
+        .frame(width: target, height: target)
     }
+    .buttonStyle(.playerGlassProminent)
     .keyboardShortcut(.space, modifiers: []).help(player.isPlaying ? "Pause" : "Play")
     .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
     Button { player.skip(10) } label: { Image(systemName: "goforward.10").frame(width: target, height: target) }
@@ -266,10 +301,76 @@ struct PlayerScreen: View {
         }
       }
     } label: {
-      Text("\(player.rate.formatted())×").font(.stDetail).padding(.horizontal, 8).frame(minHeight: target)
+      Text("\(player.rate.formatted())×")
+        .font(.stDetail).monospacedDigit()
+        .foregroundStyle(Color.stInk)
+        .padding(.horizontal, 10)
+        .frame(minWidth: target, minHeight: target)
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
-    .menuIndicator(.hidden).fixedSize().help("Playback speed, remembered for this channel")
+    .menuIndicator(.hidden).fixedSize()
+    .buttonStyle(.plain)
+    .help("Playback speed, remembered for this channel")
   }
+
+  #if os(iOS)
+  /// iPhone: Up next, Chapters and About as glass capsules that open the context sheet.
+  private var contextButtons: some View {
+    GlassEffectContainer(spacing: 8) {
+      HStack(spacing: 8) {
+        ForEach(PlayerTab.allCases) { option in
+          Button {
+            tab = option
+            showingContextSheet = true
+          } label: {
+            Text(contextTitle(option))
+              .font(.ui(14, .medium))
+              .lineLimit(1)
+              .frame(maxWidth: .infinity, minHeight: 36)
+          }
+          .buttonStyle(.playerGlassCapsule)
+        }
+      }
+    }
+    .padding(.top, 4)
+  }
+
+  private func contextTitle(_ option: PlayerTab) -> String {
+    switch option {
+    case .upNext: return player.upNext.isEmpty ? "Up next" : "Up next · \(player.upNext.count)"
+    case .chapters:
+      let count = Watch.chapters(current.description).count
+      return count > 0 ? "Chapters · \(count)" : "Chapters"
+    case .about: return "About"
+    }
+  }
+
+  /// Up next, Chapters and About over the stage, at half height so the video stays in view.
+  private var contextSheet: some View {
+    NavigationStack {
+      ScrollView { tabContent.padding(16) }
+        .safeAreaInset(edge: .top, spacing: 0) {
+          Picker("Show", selection: $tab) {
+            ForEach(PlayerTab.allCases) { Text($0.rawValue).tag($0) }
+          }
+          .pickerStyle(.segmented)
+          .padding(.horizontal, 16)
+          .padding(.bottom, 8)
+        }
+        .navigationTitle(current.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .confirmationAction) {
+            Button(role: .close) { showingContextSheet = false }
+          }
+        }
+    }
+    .presentationDetents([.medium, .large])
+    .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+  }
+  #else
+  private var contextButtons: some View { EmptyView() }
+  #endif
 
   private var tabs: some View {
     VStack(alignment: .leading, spacing: 12) {
