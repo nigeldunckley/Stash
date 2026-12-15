@@ -8,7 +8,7 @@ final class FeedFetcher {
   static let shared = FeedFetcher()
 
   /// Runs on launch and on coming back to the app wait this long after the last run.
-  static let staleAfter: TimeInterval = 5 * 60
+  static let staleAfter: TimeInterval = 2 * 60
   static let concurrency = 6
   nonisolated static let userAgent: String = {
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -34,7 +34,7 @@ final class FeedFetcher {
     var newItems = 0
   }
 
-  /// Fetches if the last run was more than five minutes ago.
+  /// Fetches if the last run was more than two minutes ago.
   func refreshIfStale() async {
     if let lastRun, Date.now.timeIntervalSince(lastRun) < Self.staleAfter { return }
     await refresh()

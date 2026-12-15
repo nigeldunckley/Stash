@@ -6,7 +6,7 @@ import BackgroundTasks
 /// When feeds are fetched besides launch, foreground and pull to refresh.
 enum FeedSchedule {
   /// The Mac fetches on a timer while the app runs.
-  static let macInterval: TimeInterval = 15 * 60
+  static let macInterval: TimeInterval = 5 * 60
   /// iOS background refresh: its identifier (listed in Info.plist) and how often to ask.
   static let refreshTask = "com.nigeldunckley.stash.feeds"
   static let backgroundInterval: TimeInterval = 30 * 60

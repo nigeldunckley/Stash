@@ -17,7 +17,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
     // is the system's way to run periodic work that App Nap still lets through.
     let scheduler = NSBackgroundActivityScheduler(identifier: "com.nigeldunckley.stash.feeds")
     scheduler.interval = FeedSchedule.macInterval
-    scheduler.tolerance = 2 * 60
+    scheduler.tolerance = 60
     scheduler.repeats = true
     scheduler.qualityOfService = .utility
     scheduler.schedule { completion in

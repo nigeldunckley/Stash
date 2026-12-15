@@ -52,7 +52,7 @@ struct StashApp: App {
         .preferredColorScheme(mobileAppearance == "system" ? nil : mobileAppearance == "light" ? .light : .dark)
         #endif
         // Feeds are fetched on this device: at launch, on coming back to the app (if the last
-        // run was a while ago) and, on the Mac, every 15 minutes while it's running (MacAppDelegate).
+        // run was a while ago) and, on the Mac, every 5 minutes while it's running (MacAppDelegate).
         .task {
           // Saved links (including ones the extensions left) are filled in on this device.
           ArticleQueue.shared.listenForExtensions()

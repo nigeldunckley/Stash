@@ -229,7 +229,7 @@ struct SettingsView: View {
 
   @ViewBuilder
   private var feedsPane: some View {
-    SettingsGroup("Feeds", footer: opmlMessage ?? "Feeds are checked on this device: when Stash opens, every 15 minutes on the Mac, and in the background on iPhone and iPad.") {
+    SettingsGroup("Feeds", footer: opmlMessage ?? "Feeds are checked on this device: when Stash opens, every 5 minutes on the Mac, and in the background on iPhone and iPad.") {
       SettingsRow("Import from another reader") {
         Button("Import OPML…") { importingOPML = true }.buttonStyle(.text)
       }
