@@ -188,6 +188,12 @@ final class Navigator {
     position = history.count - 1
   }
 
+  /// Whether Back or Forward has a sidebar page to go to.
+  func canTravel(_ step: Int, from current: AppSection) -> Bool {
+    let target = position + step
+    return history.indices.contains(target) && history[target] != current
+  }
+
   /// The sidebar page before this one, or after it when you've gone back.
   func travel(_ step: Int, from current: AppSection) -> AppSection? {
     let target = position + step

@@ -11,10 +11,6 @@ struct PageHeader<Trailing: View>: View {
   var folio: FolioContent?
   @ViewBuilder var trailing: () -> Trailing
 
-  #if os(macOS)
-  @AppStorage("sidebarHidden") private var sidebarHidden = false
-  @Environment(\.autoHiddenSidebar) private var autoHiddenSidebar
-  #endif
   /// The way back out, for a page you've drilled into.
   @Environment(\.pageBack) private var back
 
@@ -27,10 +23,6 @@ struct PageHeader<Trailing: View>: View {
       titleRow
     }
     .padding(.horizontal, PageLayout.gutter)
-    #if os(macOS)
-    // With the sidebar hidden, keep clear of the window buttons and the sidebar button.
-    .padding(.leading, (sidebarHidden || autoHiddenSidebar) ? PageLayout.windowButtons : 0)
-    #endif
     .padding(.top, 2)
     .padding(.bottom, 20)
   }
@@ -88,8 +80,6 @@ enum PageLayout {
   static let gutter: CGFloat = 16
   #endif
   static let maxWidth: CGFloat = 1180
-  /// Room for the window's traffic lights and sidebar button when the sidebar is hidden.
-  static let windowButtons: CGFloat = 84
 }
 
 /// Gives a screen its page header on Mac, or its navigation title and toolbar on iPhone.
