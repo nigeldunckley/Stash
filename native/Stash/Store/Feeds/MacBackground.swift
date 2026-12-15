@@ -8,15 +8,31 @@ import ServiceManagement
 /// no window open. It's one process, so there's nothing to keep in step with the synced
 /// library. ⌘Q quits it.
 final class MacAppDelegate: NSObject, NSApplicationDelegate {
-  private var timer: Timer?
+  private var scheduler: NSBackgroundActivityScheduler?
+  private var activation: NSObjectProtocol?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    let timer = Timer.scheduledTimer(withTimeInterval: FeedSchedule.macInterval, repeats: true) { _ in
-      Task { @MainActor in await FeedFetcher.shared.refresh() }
+    // A plain timer is put to sleep by App Nap once Stash is in the background or its window
+    // is covered, so feeds could go hours without a check. The background activity scheduler
+    // is the system's way to run periodic work that App Nap still lets through.
+    let scheduler = NSBackgroundActivityScheduler(identifier: "com.nigeldunckley.stash.feeds")
+    scheduler.interval = FeedSchedule.macInterval
+    scheduler.tolerance = 2 * 60
+    scheduler.repeats = true
+    scheduler.qualityOfService = .utility
+    scheduler.schedule { completion in
+      Task { @MainActor in
+        await FeedFetcher.shared.refresh()
+        completion(.finished)
+      }
     }
-    // The system may batch this with other wake-ups when the window's closed.
-    timer.tolerance = 60
-    self.timer = timer
+    self.scheduler = scheduler
+    // Coming back to Stash from another app checks too, if the last check was a while ago.
+    activation = NotificationCenter.default.addObserver(
+      forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+    ) { _ in
+      Task { @MainActor in await FeedFetcher.shared.refreshIfStale() }
+    }
     if Self.launchedAsLoginItem {
       // Opened by the login item: start in the background, with no window in the way.
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NSApp.hide(nil) }
