@@ -57,6 +57,10 @@ enum Library {
       guard let filled = store.item(id) else { throw StashError.server("Couldn't find this article in your library.") }
       item = filled
     }
+    // A feed post whose feed only carries a summary: download the article now, as saving would.
+    if item.state == "SUCCEEDED", item.kind == "article", item.content?.isEmpty ?? true {
+      await fillFromPage(item)
+    }
     if item.state == "FAILED" {
       throw StashError.server("Stash couldn't download this article. Try again, or open the original.")
     }
@@ -79,6 +83,23 @@ enum Library {
     return ArticleContent(html: articleHTML(item), json: json)
   }
 
+  /// Downloads the full article for a feed post that arrived without its text. Leaves the
+  /// post as it was (with the note and a link to the original) if the page can't be read.
+  @MainActor
+  private static func fillFromPage(_ item: StoredItem) async {
+    guard let url = URL(string: item.originalURL ?? item.url),
+          case let .article(article)? = try? await ArticleExtractor.extract(url: url, html: nil),
+          !article.html.isEmpty else { return }
+    if item.author == nil { item.author = article.author }
+    if item.siteIcon == nil { item.siteIcon = article.icon?.absoluteString }
+    if item.image == nil { item.image = article.image?.absoluteString }
+    if item.publishedAt == nil { item.publishedAt = article.publishedAt }
+    item.content = article.html
+    item.wordsCount = article.wordsCount
+    item.touch()
+    try? StashStore.shared.save()
+  }
+
   /// The stored HTML, or a short note while the article hasn't been fetched yet.
   @MainActor
   private static func articleHTML(_ item: StoredItem) -> String {
@@ -93,7 +114,7 @@ enum Library {
         """
     }
     return """
-      <p>This post's text isn't in its feed. Save it to download the full article.</p>
+      <p>Stash couldn't download this post's text. Its feed only has a summary.</p>
       <p><a href="\(link)">Open the original</a></p>
       """
   }

@@ -33,6 +33,7 @@ struct ReaderScreen: View {
   @AppStorage("readerTheme") private var themeKey = ReaderTheme.system.rawValue
   @AppStorage("readerLineHeight") private var lineHeight = ReaderSpacing.standard.rawValue
   @AppStorage("readerJustify") private var justify = false
+  @AppStorage("readerNightInDark") private var nightInDark = true
   #if os(iOS)
   @AppStorage("padReaderContentsVisible") private var showsContents = true
   #else
@@ -51,7 +52,13 @@ struct ReaderScreen: View {
   #endif
   private var toaster: Toaster { Toaster.shared }
 
-  private var theme: ReaderTheme { ReaderTheme(rawValue: themeKey) ?? .system }
+  /// The chosen theme, except that Paper and Sepia give way to Night when the system is dark
+  /// (unless that's turned off in Appearance).
+  private var theme: ReaderTheme {
+    let chosen = ReaderTheme(rawValue: themeKey) ?? .system
+    guard nightInDark, systemScheme == .dark, chosen == .paper || chosen == .sepia else { return chosen }
+    return .night
+  }
   /// Listen is reading this article.
   private var listening: Bool { listener.isActive && listener.itemID == current.id }
 
@@ -116,6 +123,8 @@ struct ReaderScreen: View {
   fileprivate func observeSettings<V: View>(_ content: V) -> some View {
     content
     .onChange(of: themeKey) { _, _ in reader?.send("updateTheme", ["themeName": theme.webTheme]) }
+    .onChange(of: systemScheme) { _, _ in reader?.send("updateTheme", ["themeName": theme.webTheme]) }
+    .onChange(of: nightInDark) { _, _ in reader?.send("updateTheme", ["themeName": theme.webTheme]) }
     .onChange(of: lineHeight) { _, value in reader?.send("updateLineHeight", ["lineHeight": value]) }
     .onChange(of: justify) { _, value in reader?.send("updateJustifyText", ["justifyText": value]) }
     .onReceive(NotificationCenter.default.publisher(for: .stashLargerText)) { _ in

@@ -136,6 +136,7 @@ struct ReaderAppearancePanel: View {
   @AppStorage("readerWidth") private var width = 640
   @AppStorage("readerLineHeight") private var lineHeight = ReaderSpacing.standard.rawValue
   @AppStorage("readerJustify") private var justify = false
+  @AppStorage("readerNightInDark") private var nightInDark = true
 
   static let fonts = ["Newsreader", "Literata", "Geist"]
 
@@ -190,9 +191,12 @@ struct ReaderAppearancePanel: View {
         .labelsHidden()
       }
 
-      Toggle("Justify text", isOn: $justify)
-        .font(.ui(14))
-        .tint(Color.stAccent)
+      VStack(spacing: 10) {
+        Toggle("Justify text", isOn: $justify)
+        Toggle("Paper and Sepia turn to Night in dark mode", isOn: $nightInDark)
+      }
+      .font(.ui(14))
+      .tint(Color.stAccent)
     }
     .padding(20)
   }

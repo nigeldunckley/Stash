@@ -9,6 +9,7 @@ struct SettingsView: View {
   @AppStorage("readerLineHeight") private var lineHeight = ReaderSpacing.standard.rawValue
   @AppStorage("readerWidth") private var lineWidth = 640
   @AppStorage("readerJustify") private var justify = false
+  @AppStorage("readerNightInDark") private var nightInDark = true
   @AppStorage("sounds") private var sounds = false
   @AppStorage("watchOnLeave") private var onLeave = "mini"
   @AppStorage("watchOnSwitch") private var onSwitch = "float"
@@ -139,7 +140,7 @@ struct SettingsView: View {
 
   @ViewBuilder
   private var readingPane: some View {
-    SettingsGroup("Reading", footer: "The same as the reader's Appearance panel.") {
+    SettingsGroup("Reading", footer: "The same as the reader's Appearance panel. With Night in dark mode on, Paper and Sepia switch to Night when your Mac or iPhone is dark.") {
       SettingsRow("Theme") {
         Picker("Theme", selection: $readerTheme) {
           ForEach(ReaderTheme.allCases) { Text($0.title).tag($0.rawValue) }
@@ -173,6 +174,13 @@ struct SettingsView: View {
       }
       SettingsRow("Justify text", divider: false) {
         Toggle("Justify text", isOn: $justify)
+          .labelsHidden()
+          .toggleStyle(.switch)
+          .tint(Color.stAccent)
+          .controlSize(.small)
+      }
+      SettingsRow("Night in dark mode", divider: false) {
+        Toggle("Night in dark mode", isOn: $nightInDark)
           .labelsHidden()
           .toggleStyle(.switch)
           .tint(Color.stAccent)
