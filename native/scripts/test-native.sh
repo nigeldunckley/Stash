@@ -53,5 +53,9 @@ swiftc -swift-version 5 -parse-as-library \
   native/Stash/Store/Notifications/NotificationContent.swift native/Tests/NotificationRegression.swift \
   -o "$stash_test_dir/notification-regression"
 "$stash_test_dir/notification-regression"
+swiftc -swift-version 5 -parse-as-library \
+  native/Stash/Store/Discover/SuggestionRanking.swift native/Tests/DiscoverRegression.swift \
+  -o "$stash_test_dir/discover-regression"
+"$stash_test_dir/discover-regression"
 node native/Tests/reader-bridge.cjs
 node native/Tests/player-captions.cjs
