@@ -125,7 +125,7 @@ worked out from its link, so two devices fetching the same post write one item.
   - on coming back to the app, if the last run was over 10 minutes ago;
   - on pull to refresh (or ⌘R) in Feeds, Home and Watch;
   - straight after following a feed or channel;
-  - every 15 minutes while the Mac app is open;
+  - every 15 minutes while the Mac app is running, window open or not;
   - in the background on iPhone and iPad (`BGAppRefreshTask` `com.nigeldunckley.stash.feeds`,
     asked for every 30 minutes; iOS decides when it actually runs).
 - **How:**
@@ -147,13 +147,17 @@ worked out from its link, so two devices fetching the same post write one item.
 - **OPML:** Settings › Feeds imports (skipping feeds you already follow) and exports, grouped by
   Watch collection.
 - **Limits:**
-  - the Mac only fetches while Stash is open;
+  - the Mac only fetches while Stash is running (quit with ⌘Q stops it);
   - iOS background refresh is best-effort, and doesn't run when the app has been force-quit
     or Low Power Mode is on;
   - each feed brings in what it currently lists, so there's no backfill of older posts;
   - feeds over 10 MB are skipped.
-- **Follow-up:** a Mac login-item helper that fetches while the app is closed, ready for
-  notifications in Phase 5.
+- **Mac, window closed:** closing the last window doesn't quit Stash, and the 15-minute fetch
+  timer lives in the app delegate (`Store/Feeds/MacBackground.swift`), not in a window, so feeds,
+  new-video notifications and The Edition carry on until you quit with ⌘Q. Settings › On this Mac ›
+  Open Stash at login registers the app as a login item (`SMAppService.mainApp`), and a login
+  launch hides the window. This replaces the separate login-item helper planned earlier: it's one
+  process, so there's no second program writing the CloudKit-synced library.
 - **Debug check:** Debug builds can be run with
   `STASH_FEED_CHECK_FOLLOW="<addresses>"` (and optionally `STASH_FEED_CHECK_UNFOLLOW`). The app
   then follows the feeds, fetches twice and prints what it stored.

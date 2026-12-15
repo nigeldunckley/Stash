@@ -23,6 +23,10 @@ struct SettingsView: View {
   @AppStorage(Notifier.videosKey) private var notifyVideos = false
   @State private var notifyMessage: String?
   #if os(macOS)
+  @State private var opensAtLogin = LoginItem.isOn
+  @State private var loginMessage: String?
+  #endif
+  #if os(macOS)
   @State private var browserConnections = ChromeConnection.connections
   @State private var chromeMessage: String?
   #endif
@@ -218,6 +222,26 @@ struct SettingsView: View {
           }
           .onChange(of: notifyEdition) { _, on in turnedOn(on, key: Notifier.editionKey) }
           .onChange(of: notifyVideos) { _, on in turnedOn(on, key: Notifier.videosKey) }
+
+          #if os(macOS)
+          SettingsGroup(
+            "On this Mac",
+            footer: loginMessage ?? "Stash keeps fetching feeds and sending notifications after you close its window. It stops when you quit it (⌘Q). Opening at login starts it hidden."
+          ) {
+            SettingsRow("Open Stash at login", divider: false) {
+              Toggle("Open Stash at login", isOn: $opensAtLogin)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(Color.stAccent)
+                .controlSize(.small)
+            }
+          }
+          .onChange(of: opensAtLogin) { _, on in
+            guard on != LoginItem.isOn else { return }
+            loginMessage = LoginItem.set(on)
+            opensAtLogin = LoginItem.isOn
+          }
+          #endif
 
           SettingsGroup("About") {
             SettingsRow("Version", divider: false) { value(Self.version) }
