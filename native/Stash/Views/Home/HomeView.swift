@@ -47,8 +47,6 @@ struct HomeView: View {
   @State private var selectedID: String?
   @FocusState private var listFocused: Bool
   @FocusState private var sourceFocused: Bool
-  @AppStorage("sidebarHidden") private var sidebarHidden = false
-  @Environment(\.autoHiddenSidebar) private var autoHiddenSidebar
   #endif
   @State private var toaster = Toaster()
 
@@ -217,7 +215,6 @@ struct HomeView: View {
   /// Wide enough for the feed list with a column beside it; narrower, Home is one column as on iPhone.
   private var wide: Bool { contentWidth >= 1000 }
   /// With the sidebar hidden, keep clear of the window buttons and sidebar button.
-  private var sidebarInset: CGFloat { (sidebarHidden || autoHiddenSidebar) ? 84 : 0 }
 
   /// Home, or an item opened from it beside the list it came from. Home stays alive underneath,
   /// so going back (Esc, ⌘[, "‹ Home") finds it scrolled where you left it.
@@ -257,9 +254,8 @@ struct HomeView: View {
           frontPage
         }
         .padding(.horizontal, 48)
-        .padding(.leading, sidebarInset)
         .padding(.bottom, 56)
-        .frame(maxWidth: Self.maxWidth + 96 + sidebarInset)
+        .frame(maxWidth: Self.maxWidth + 96)
         .frame(maxWidth: .infinity)
       }
       .scrollContentBackground(.hidden)
@@ -554,12 +550,11 @@ struct HomeView: View {
     HStack(spacing: 0) {
       if showsSourceColumn {
         sourceColumn
-          .frame(width: 340 + sidebarInset)
+          .frame(width: 340)
           .background(Color.stGroup)
         Rectangle().fill(Color.stLine).frame(width: 1)
       }
       peekCard(item, inSheet: true)
-        .padding(.leading, showsSourceColumn ? 0 : sidebarInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     .background(Color.stPage)
@@ -620,7 +615,7 @@ struct HomeView: View {
         .foregroundStyle(Color.stMuted)
         .padding(.bottom, 12)
     }
-    .padding(.leading, 10 + sidebarInset)
+    .padding(.leading, 10)
     .padding(.trailing, 10)
     .padding(.top, 14)
   }

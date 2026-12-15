@@ -19,13 +19,6 @@ enum StashMotion {
   }
 }
 
-private struct AutoHiddenSidebarKey: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues {
-  var autoHiddenSidebar: Bool {
-    get { self[AutoHiddenSidebarKey.self] }
-    set { self[AutoHiddenSidebarKey.self] = newValue }
-  }
-}
 
 extension View {
   /// Numbers that tick over like an odometer when they change: each digit rolls up as a count

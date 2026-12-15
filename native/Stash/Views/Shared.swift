@@ -52,11 +52,6 @@ struct ScreenChrome<Bar: ToolbarContent>: ViewModifier {
   @Environment(\.isActivePage) private var isActive
   @Environment(\.pageBack) private var back
   @Environment(\.inSheet) private var inSheet
-  #if os(macOS)
-  @AppStorage("sidebarHidden") private var sidebarHidden = false
-  @Environment(\.autoHiddenSidebar) private var autoHiddenSidebar
-  #else
-  #endif
 
   func body(content: Content) -> some View {
     if embedded {
@@ -64,16 +59,14 @@ struct ScreenChrome<Bar: ToolbarContent>: ViewModifier {
     } else {
       content
         #if os(macOS)
-        // On Mac the way back sits over the screen, as it does over every other page.
-        .safeAreaInset(edge: .top, spacing: 0) {
-          if let back {
+        // In the window, Back is the toolbar's (MacShell). A sheet has no window toolbar,
+        // so it keeps its own way back over the screen.
+        .safeAreaBar(edge: .top, spacing: 0) {
+          if let back, inSheet {
             BackBar(back: back)
               .frame(maxWidth: .infinity, alignment: .leading)
               .padding(.horizontal, PageLayout.gutter)
-              .padding(.leading, (sidebarHidden || autoHiddenSidebar) && !inSheet ? PageLayout.windowButtons : 0)
               .frame(height: 34)
-              .background(Color.stPage)
-              .overlay(alignment: .bottom) { Rectangle().fill(Color.stLine).frame(height: 1) }
           }
         }
         #endif

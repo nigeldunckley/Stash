@@ -1,9 +1,9 @@
 #if os(macOS)
 import SwiftUI
 
-/// The Mac window: Stash's floating sidebar panel on the left, the page on the right, all on
-/// one page colour with the title bar see-through above it. ⌃⌘S or the strip's sidebar button
-/// hides the panel.
+/// The Mac window: a NavigationSplitView with the system's glass sidebar and a window toolbar
+/// (Back, Forward, Save). ⌃⌘S or the toolbar's sidebar button hides the sidebar. Pages you've
+/// visited stay alive behind the one in front, so each keeps its scroll position.
 struct MacShell: View {
   @Binding var section: AppSection
   let collections: [WatchCollection]
@@ -13,9 +13,17 @@ struct MacShell: View {
   @AppStorage("sidebarHidden") private var sidebarHidden = false
   @SceneStorage("readerFocus") private var readerFocus = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var windowWidth: CGFloat = 1240
-  @State private var compactSidebar = false
-  private var sidebarVisible: Bool { !sidebarHidden && !readerFocus && windowWidth >= 1000 }
+  /// The sidebar shows unless you've hidden it (⌃⌘S, the toolbar's button) or Focus is on.
+  private var sidebarVisible: Bool { !sidebarHidden && !readerFocus }
+  private var columnVisibility: Binding<NavigationSplitViewVisibility> {
+    Binding(
+      get: { sidebarVisible ? .all : .detailOnly },
+      set: { value in
+        sidebarHidden = value == .detailOnly
+        if value != .detailOnly { readerFocus = false }
+      }
+    )
+  }
   @State private var feedsCount: Int?
   @State private var channelsCount: Int?
   @State private var discoverCount: Int?
@@ -43,20 +51,15 @@ struct MacShell: View {
   private static let keepAlive = 6
 
   var body: some View {
-    HStack(spacing: 0) {
-      if sidebarVisible {
-        SidebarPanel(
-          section: $section,
-          collections: collections,
-          feedsCount: feedsCount,
-          channelsCount: channelsCount,
-          discoverCount: discoverCount,
-          capturing: $capturing
-        )
-        .padding(.leading, 12)
-        .padding(.bottom, 12)
-        .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
-      }
+    NavigationSplitView(columnVisibility: columnVisibility) {
+      MacSidebar(
+        section: $section,
+        collections: collections,
+        feedsCount: feedsCount,
+        channelsCount: channelsCount,
+        discoverCount: discoverCount
+      )
+    } detail: {
       ZStack {
         ForEach(visited, id: \.self) { visitedSection in
           let active = visitedSection == section && !showingPlayer
@@ -77,49 +80,22 @@ struct MacShell: View {
         }
       }
       .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+      .background(Color.stPage)
       // Esc goes back out of whatever you've opened (or closes the full player). It comes
       // after text fields and preview cards have had their turn.
       .onExitCommand { goBack(escape: true) }
-      // A page too wide for the space never slides under the sidebar or off the window.
-      // Clips the sides only, so Home's dimming can still reach up under the title bar.
-      .mask { Rectangle().ignoresSafeArea(edges: .top) }
       .overlay { miniPlayer }
+      .toolbar { windowToolbar }
     }
     // The window can't shrink below what a list and its reader need beside the sidebar.
     .frame(minWidth: 640, minHeight: 560)
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
-    .environment(\.autoHiddenSidebar, !sidebarVisible)
     .linkCapture(isPresented: $capturing)
     // A row swooshing into its place in the sidebar.
     .overlay { MacFlightLayer(sidebarVisible: sidebarVisible) }
-
-    .animation(StashMotion.layout(reduceMotion: reduceMotion), value: sidebarHidden)
     .animation(StashMotion.layout(reduceMotion: reduceMotion), value: readerFocus)
     .animation(reduceMotion ? StashMotion.fade : StashMotion.player, value: player.host == .mini)
     .animation(reduceMotion ? StashMotion.fade : StashMotion.player, value: showingPlayer)
-    .background(Color.stPage)
     .background(MacWindowTitle(title: windowTitle))
-    .containerBackground(Color.stPage, for: .window)
-    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-    // With the sidebar open its own button hides it; this one only brings it back.
-    .toolbar {
-      if !sidebarVisible {
-        ToolbarItem(placement: .navigation) {
-          Button {
-            if windowWidth < 1000 { compactSidebar = true }
-            else { sidebarHidden = false; readerFocus = false }
-          } label: {
-            Label("Show Sidebar", systemImage: "sidebar.left")
-          }
-          .help("Show the sidebar (⌃⌘S)")
-          .popover(isPresented: $compactSidebar) {
-            SidebarPanel(section: $section, collections: collections, feedsCount: feedsCount, channelsCount: channelsCount,
-                         discoverCount: discoverCount, capturing: $capturing)
-              .frame(height: 520)
-          }
-        }
-      }
-    }
     .onReceive(NotificationCenter.default.publisher(for: .stashCapture)) { _ in
       capturing = true
     }
@@ -144,7 +120,6 @@ struct MacShell: View {
     .onAppear { if floating == nil { floating = FloatingPlayer(player: player) } }
     .onAppear { visit(section); navigator.record(section) }
     .onChange(of: section) { _, value in
-      compactSidebar = false
       readerFocus = false
       showingPlayer = false
       visit(value)
@@ -207,6 +182,29 @@ struct MacShell: View {
     }
   }
 
+
+  /// Back and Forward, and Save a link, in the window's toolbar.
+  @ToolbarContentBuilder
+  private var windowToolbar: some ToolbarContent {
+    ToolbarItemGroup(placement: .navigation) {
+      Button { goBack(escape: false) } label: { Label("Back", systemImage: "chevron.left") }
+        .help("Back (⌘[)")
+        .disabled(!canGoBack)
+      Button {
+        if !sheetOpen, let next = navigator.travel(1, from: section) { section = next }
+      } label: { Label("Forward", systemImage: "chevron.right") }
+        .help("Forward (⌘])")
+        .disabled(!navigator.canTravel(1, from: section))
+    }
+    ToolbarItem(placement: .primaryAction) {
+      Button { capturing = true } label: { Label("Save a Link", systemImage: "plus") }
+        .help("Save a link (⌘N)")
+    }
+  }
+
+  private var canGoBack: Bool {
+    readerFocus || showingPlayer || navigator.canGoUp(in: section) || navigator.canTravel(-1, from: section)
+  }
 
   /// The video you left, over the page. Drag it anywhere (it snaps to nearby edges) and drag a
   /// corner to resize it; it remembers both.

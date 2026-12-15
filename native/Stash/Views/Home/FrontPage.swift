@@ -16,7 +16,7 @@ struct FrontMasthead: View {
     VStack(spacing: 0) {
       Rectangle().fill(Color.stInk).frame(height: 2)
       HStack(alignment: .lastTextBaseline, spacing: 16) {
-        (Text("Home") + Text(".").foregroundStyle(Color.stAccent))
+        Text("Home\(Text(".").foregroundStyle(Color.stAccent))")
           .font(.ui(60, .semibold, relativeTo: .largeTitle))
           .tracking(-2.6)
           .foregroundStyle(Color.stInk)
@@ -55,7 +55,7 @@ struct StoryKicker: View {
       if unseen {
         Circle().fill(Color.stAccent).frame(width: 6, height: 6)
       }
-      (Text(source.uppercased()).foregroundStyle(Color.stInk) + Text(tail).foregroundStyle(Color.stMuted))
+      Text("\(Text(source.uppercased()).foregroundStyle(Color.stInk))\(Text(tail).foregroundStyle(Color.stMuted))")
         .stashLabel()
         .lineLimit(1)
     }
