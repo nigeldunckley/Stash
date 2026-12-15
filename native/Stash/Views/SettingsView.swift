@@ -88,7 +88,7 @@ struct SettingsView: View {
           }
           #endif
 
-          YouTubeConnectionView()
+          YouTubeConnectionView(inSettings: true)
 
           SettingsGroup("Reading") {
             SettingsRow("Font") {

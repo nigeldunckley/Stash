@@ -103,8 +103,8 @@ final class PlayerController: NSObject {
     duration = Watch.duration(next) ?? 0
     isPlaying = false
     Task {
-      // The server used to check these with YouTube first. Until the device does, a video
-      // is assumed playable; the player itself reports one that can't be embedded.
+      // YouTubeVideoChecks fills these in when there's an API key. An unchecked video is
+      // assumed playable; the player itself reports one that can't be embedded.
       guard request == playbackRequest else { return }
       guard next.youtubeAvailable != false && next.youtubeEmbeddable != false else {
         playbackError = "This video can’t play here. Open it on YouTube."

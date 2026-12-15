@@ -53,6 +53,8 @@ final class FeedFetcher {
     current = nil
     isRunning = false
     lastRun = .now
+    // Videos waiting for YouTube's made-for-kids, embeddable and length checks, when there's a key.
+    Task { await YouTubeVideoChecks.run() }
     LibraryChanges.shared.publish()
     return summary
   }

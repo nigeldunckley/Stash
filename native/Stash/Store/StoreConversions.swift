@@ -11,7 +11,7 @@ extension StoredItem {
       siteIcon: siteIcon, subscription: subscriptionKey, originalArticleUrl: originalURL ?? url,
       state: state, createdAt: createdAt, savedAt: savedAt, publishedAt: publishedAt, readAt: readAt,
       seenAt: seenAt, readingProgressPercent: progressPercent, readingProgressAnchorIndex: progressAnchorIndex,
-      youtubeMadeForKids: nil, youtubeEmbeddable: nil, youtubeAvailable: nil,
+      youtubeMadeForKids: youtubeMadeForKids, youtubeEmbeddable: youtubeEmbeddable, youtubeAvailable: youtubeAvailable,
       wordsCount: wordsCount, highlightsCount: highlights?.count ?? 0
     )
   }
