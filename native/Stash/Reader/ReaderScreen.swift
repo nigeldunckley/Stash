@@ -30,11 +30,30 @@ struct ReaderScreen: View {
   @AppStorage("readerFontSize") private var fontSize = 20
   @AppStorage("readerFont") private var fontFamily = "Newsreader"
   @AppStorage("readerWidth") private var lineWidth = 640
+  @AppStorage("readerTheme") private var themeKey = ReaderTheme.system.rawValue
+  @AppStorage("readerLineHeight") private var lineHeight = ReaderSpacing.standard.rawValue
+  @AppStorage("readerJustify") private var justify = false
+  #if os(iOS)
   @AppStorage("padReaderContentsVisible") private var showsContents = true
+  #else
+  @AppStorage("macReaderContentsVisible") private var showsContents = false
+  #endif
   @State private var availableWidth: CGFloat = 0
+  @Environment(PlayerController.self) private var player
+  @State private var listener = Listener.shared
+  /// iPhone: the bottom bar steps aside while you read on, and comes back when you scroll up.
+  @State private var barsHidden = false
+  #if os(macOS)
+  @State private var finding = false
+  @State private var findText = ""
+  @State private var findMissed = false
+  @FocusState private var findFocused: Bool
+  #endif
   private var toaster: Toaster { Toaster.shared }
 
-  private static let fonts = ["Newsreader", "Literata", "Geist"]
+  private var theme: ReaderTheme { ReaderTheme(rawValue: themeKey) ?? .system }
+  /// Listen is reading this article.
+  private var listening: Bool { listener.isActive && listener.itemID == current.id }
 
   var body: some View {
     Group {
@@ -44,19 +63,61 @@ struct ReaderScreen: View {
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
-    .background(Color.stPage)
+    .background(theme.background ?? Color.stPage)
+    // A fixed theme sets light or dark for everything over the page, so its bars, buttons
+    // and the Appearance panel stay readable on it.
+    .environment(\.colorScheme, theme.colorScheme ?? systemScheme)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
     .modifier(ScreenChrome(embedded: embedded, title: current.source) { toolbar })
+    #if os(iOS)
+    .toolbar { if phoneReadingBar && isActivePage { bottomBar } }
+    .toolbarVisibility(phoneReadingBar && barsHidden ? .hidden : .automatic, for: .bottomBar)
+    .animation(reduceMotion ? nil : StashMotion.fade, value: barsHidden)
+    #endif
     .safeAreaInset(edge: .top, spacing: 0) {
-      if paneControls { paneToolbar }
+      VStack(spacing: 0) {
+        if paneControls { paneToolbar }
+        #if os(macOS)
+        if finding { findBar }
+        #endif
+      }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      if phoneReadingBar { bottomToolbar }
+      if listening { ListenBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
     }
+    .animation(reduceMotion ? nil : StashMotion.change, value: listening)
+    .modifier(InspectorIfWide(enabled: inspectorAvailable, isPresented: $showsContents) {
+      if let reader { contentsInspector(reader) }
+    })
+    .modifier(ReaderObservers(screen: self))
+  }
+
+  /// Menu commands, the article changing, and the screen coming and going.
+  fileprivate func observe<V: View>(_ content: V) -> some View {
+    content
+    .onReceive(NotificationCenter.default.publisher(for: .stashFind)) { _ in
+      if onScreen && isActivePage { find() }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .stashListen)) { _ in
+      if onScreen && isActivePage { listen() }
+    }
+    .onChange(of: current.id) { _, _ in if listener.isActive { listener.stop() } }
     .task(id: current.id) { await load() }
     .onAppear { onScreen = true }
     // The colophon's handler holds this screen, so let go of it when the screen goes.
-    .onDisappear { onScreen = false; reader?.onColophon = nil }
+    .onDisappear {
+      onScreen = false
+      reader?.onColophon = nil
+      if listening { listener.stop() }
+    }
+  }
+
+  /// Appearance settings and reading progress.
+  fileprivate func observeSettings<V: View>(_ content: V) -> some View {
+    content
+    .onChange(of: themeKey) { _, _ in reader?.send("updateTheme", ["themeName": theme.webTheme]) }
+    .onChange(of: lineHeight) { _, value in reader?.send("updateLineHeight", ["lineHeight": value]) }
+    .onChange(of: justify) { _, value in reader?.send("updateJustifyText", ["justifyText": value]) }
     .onReceive(NotificationCenter.default.publisher(for: .stashLargerText)) { _ in
       if onScreen && isActivePage { fontSize = min(40, fontSize + 2) }
     }
@@ -67,8 +128,92 @@ struct ReaderScreen: View {
     .onChange(of: typeScale) { _, _ in updateSize() }
     .onChange(of: fontFamily) { _, font in reader?.send("updateFontFamily", ["fontFamily": font]) }
     .onChange(of: lineWidth) { _, width in reader?.send("stashReaderWidth", ["width": width]) }
-    .onChange(of: reader?.progress ?? 0) { old, new in offerArchiveIfFinished(from: old, to: new) }
+    .onChange(of: reader?.progress ?? 0) { old, new in
+      offerArchiveIfFinished(from: old, to: new)
+      // Reading on hides the bar; going back up, or reaching the end, brings it back.
+      if new > old + 0.004, new < 0.97, old > 0 { barsHidden = true }
+      else if new < old - 0.002 || new >= 0.97 { barsHidden = false }
+    }
   }
+
+  /// The contents inspector beside the article on iPad and Mac, when there's room.
+  private var inspectorAvailable: Bool {
+    #if os(iOS)
+    paneControls && UIDevice.current.userInterfaceIdiom == .pad && availableWidth >= 600
+    #else
+    false
+    #endif
+  }
+
+  // MARK: Find and Listen
+
+  private func find() {
+    #if os(iOS)
+    reader?.presentFind()
+    #else
+    finding = true
+    findFocused = true
+    #endif
+  }
+
+  private func listen() {
+    guard let reader, reader.isReady else { return }
+    if listening { listener.toggle(); return }
+    listener.pauseOtherAudio = { [player] in if player.isPlaying { player.toggle() } }
+    let item = current
+    Task {
+      await listener.start(webView: reader.webView, item: item)
+      if let failure = listener.failure { toaster.show(failure) }
+    }
+  }
+
+  private var listenLabel: String { listening ? (listener.isSpeaking ? "Pause listening" : "Resume listening") : "Listen" }
+  private var listenIcon: String { listening && listener.isSpeaking ? "pause.circle" : "headphones" }
+
+  #if os(macOS)
+  /// Find in the article: Return for the next match, Shift-Return for the one before.
+  private var findBar: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "magnifyingglass").foregroundStyle(Color.stMuted)
+      TextField("Find in article", text: $findText)
+        .textFieldStyle(.plain)
+        .focused($findFocused)
+        .onSubmit { findNext(backwards: NSEvent.modifierFlags.contains(.shift)) }
+        .onChange(of: findText) { _, _ in findNext(backwards: false) }
+        .onExitCommand { closeFind() }
+      if findMissed && !findText.isEmpty {
+        Text("Not found").font(.stDetail).foregroundStyle(Color.stMuted)
+      }
+      Button { findNext(backwards: true) } label: { Image(systemName: "chevron.up") }
+        .help("Previous (⇧↩)").disabled(findText.isEmpty)
+      Button { findNext(backwards: false) } label: { Image(systemName: "chevron.down") }
+        .help("Next (↩)").disabled(findText.isEmpty)
+      Button("Done") { closeFind() }
+    }
+    .buttonStyle(.borderless)
+    .font(.ui(13))
+    .padding(.horizontal, 12)
+    .padding(.vertical, 7)
+    .glassEffect(.regular, in: .capsule)
+    .frame(maxWidth: 520)
+    .padding(.vertical, 8)
+    .frame(maxWidth: .infinity)
+  }
+
+  private func findNext(backwards: Bool) {
+    let text = findText
+    Task {
+      let found = await reader?.find(text, backwards: backwards) ?? false
+      if text == findText { findMissed = !found }
+    }
+  }
+
+  private func closeFind() {
+    finding = false
+    findText = ""
+    findMissed = false
+  }
+  #endif
 
   /// A button's tooltip, with its key on Mac.
   private static func help(for action: ItemAction, item: LibraryItem) -> String {
@@ -106,20 +251,10 @@ struct ReaderScreen: View {
 
   @ViewBuilder
   private func readingArea(_ reader: ReaderController) -> some View {
-    #if os(iOS)
-    if paneControls && UIDevice.current.userInterfaceIdiom == .pad && availableWidth >= 600 && showsContents {
-      HStack(spacing: 0) {
-        article(reader)
-        Rectangle().fill(Color.stLine).frame(width: 1)
-        contentsInspector(reader).frame(width: 194)
-      }
-    } else {
-      article(reader)
-    }
-    #else
     article(reader)
-    #endif
   }
+
+  @Environment(\.colorScheme) private var systemScheme
 
   private func contentsInspector(_ reader: ReaderController) -> some View {
     VStack(alignment: .leading, spacing: 18) {
@@ -147,44 +282,33 @@ struct ReaderScreen: View {
     }
     .padding(20)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .background(Color.stSurface)
+    .inspectorColumnWidth(min: 200, ideal: 240, max: 320)
   }
 
-  private var bottomToolbar: some View {
-    HStack(spacing: 0) {
-      Button { reader?.openContents() } label: { bottomLabel("Contents", icon: "list.bullet") }
+  #if os(iOS)
+  /// iPhone: the system's glass bottom bar.
+  @ToolbarContentBuilder
+  private var bottomBar: some ToolbarContent {
+    ToolbarItemGroup(placement: .bottomBar) {
+      Button { reader?.openContents() } label: { Label("Contents", systemImage: "list.bullet") }
         .disabled((reader?.sections?.count ?? 0) < 2)
-      Divider().frame(height: 38)
-      ReaderTextButton(verticalLabel: true)
-        .frame(maxWidth: .infinity)
-      Divider().frame(height: 38)
+      ReaderTextButton()
+      Button { listen() } label: { Label(listenLabel, systemImage: listenIcon) }
+        .disabled(reader?.isReady != true)
+      Button { find() } label: { Label("Find in article", systemImage: "magnifyingglass") }
+        .disabled(reader?.isReady != true)
+    }
+    ToolbarSpacer(.flexible, placement: .bottomBar)
+    ToolbarItemGroup(placement: .bottomBar) {
       if let action = currentActions.first(where: { $0 != .delete }) {
-        Button { perform(action, current) } label: {
-          bottomLabel(action.title(for: current), icon: action.systemImage)
-        }
+        Button { perform(action, current) } label: { Label(action.title(for: current), systemImage: action.systemImage) }
       }
       if let url = current.originalURL {
-        Divider().frame(height: 38)
-        ShareLink(item: url) { bottomLabel("Share", icon: "square.and.arrow.up") }
+        ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
       }
     }
-    .buttonStyle(.plain)
-    .foregroundStyle(Color.stInk)
-    .padding(.horizontal, 10)
-    .padding(.vertical, 5)
-    .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 25, style: .continuous))
-    .padding(.horizontal, 16)
-    .padding(.bottom, 6)
   }
-
-  private func bottomLabel(_ title: String, icon: String) -> some View {
-    VStack(spacing: 4) {
-      Image(systemName: icon).font(.ui(19))
-      Text(title).font(.ui(11)).lineLimit(1)
-    }
-    .frame(maxWidth: .infinity, minHeight: 48)
-    .accessibilityLabel(title)
-  }
+  #endif
 
   private func article(_ reader: ReaderController) -> some View {
     ReaderWebView(webView: reader.webView)
@@ -235,12 +359,16 @@ struct ReaderScreen: View {
         }
         Spacer(minLength: 4)
         ReaderTextButton()
-        #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad {
-          Button { showsContents.toggle() } label: { Label(showsContents ? "Hide inspector" : "Show inspector", systemImage: "sidebar.right") }
+        Button { listen() } label: { Label(listenLabel, systemImage: listenIcon) }
+          .help("\(listenLabel) (⌥⌘L)")
+          .disabled(reader?.isReady != true)
+        Button { find() } label: { Label("Find in article", systemImage: "magnifyingglass") }
+          .help("Find in article (⌘F)")
+          .disabled(reader?.isReady != true)
+        if inspectorAvailable {
+          Button { showsContents.toggle() } label: { Label(showsContents ? "Hide contents" : "Show contents", systemImage: "sidebar.right") }
             .help(showsContents ? "Hide contents inspector" : "Show contents inspector")
         }
-        #endif
         if let url = current.originalURL { ShareLink(item: url); Link(destination: url) { Label("Open original", systemImage: "safari") }.help("Open original") }
         if currentActions.contains(.delete) {
           Menu {
@@ -253,6 +381,9 @@ struct ReaderScreen: View {
         if let onBack { Button(action: onBack) { Label("Back", systemImage: "chevron.left") }.help("Back to the list") }
         Spacer()
         ReaderTextButton()
+        Button { listen() } label: { Label(listenLabel, systemImage: listenIcon) }
+          .help(listenLabel)
+          .disabled(reader?.isReady != true)
         Menu {
           ForEach(currentActions, id: \.self) { action in
             Button { perform(action, current) } label: { Label(action.title(for: current), systemImage: action.systemImage) }.help(action.title(for: current))
@@ -264,10 +395,12 @@ struct ReaderScreen: View {
     }
     .labelStyle(.iconOnly)
     .buttonStyle(.borderless)
+    // On a fixed theme the buttons take its ink, so they show on its page colour.
+    .foregroundStyle(theme.colorScheme == nil ? Color.stInk : theme.ink)
     .font(.ui(15))
     .padding(.horizontal, 20)
     .frame(height: 48)
-    .background(Color.stPage)
+    .background(theme.background ?? Color.stPage)
     .overlay(alignment: .bottom) { Rectangle().fill(Color.stLine).frame(height: 1) }
   }
 
@@ -332,6 +465,9 @@ struct ReaderScreen: View {
           .help(action.title)
         }
         ReaderTextButton()
+        Button { listen() } label: { Label(listenLabel, systemImage: listenIcon) }
+          .help("\(listenLabel) (⌥⌘L)")
+          .disabled(reader?.isReady != true)
         if let url = current.originalURL {
           ShareLink(item: url)
           Link(destination: url) { Label("Open original", systemImage: "safari") }.help("Open original")
@@ -437,7 +573,10 @@ struct ReaderScreen: View {
       let html = ReaderPage.html(
         for: content,
         viewer: viewer,
-        settings: .init(fontSize: effectiveSize, fontFamily: fontFamily, width: lineWidth),
+        settings: .init(
+          fontSize: effectiveSize, fontFamily: fontFamily, lineHeight: lineHeight, width: lineWidth,
+          theme: theme.webTheme, justify: justify
+        ),
         colophon: colophon(for: item)
       )
       await reader.load(html: html)
@@ -449,6 +588,28 @@ struct ReaderScreen: View {
         return
       }
       loadError = error.localizedDescription
+    }
+  }
+}
+
+private struct ReaderObservers: ViewModifier {
+  let screen: ReaderScreen
+  func body(content: Content) -> some View {
+    screen.observeSettings(screen.observe(content))
+  }
+}
+
+/// `.inspector` where it's offered (iPad and Mac panes), nothing elsewhere.
+private struct InspectorIfWide<Panel: View>: ViewModifier {
+  let enabled: Bool
+  @Binding var isPresented: Bool
+  @ViewBuilder let panel: () -> Panel
+
+  func body(content: Content) -> some View {
+    if enabled {
+      content.inspector(isPresented: $isPresented) { panel() }
+    } else {
+      content
     }
   }
 }

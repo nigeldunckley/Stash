@@ -42,6 +42,8 @@ final class NowPlaying {
   }
 
   private func run(_ action: (PlayerController) -> Void) -> MPRemoteCommandHandlerStatus {
+    // Listen has the commands while it's reading an article.
+    guard !Listener.shared.isActive else { return .noActionableNowPlayingItem }
     guard let player, player.item != nil else { return .noActionableNowPlayingItem }
     action(player)
     update()
@@ -51,6 +53,8 @@ final class NowPlaying {
   /// Publishes the current video, its position and whether it's playing. Cheap to call on
   /// every progress tick: it only writes when something a viewer would notice has changed.
   func update() {
+    // Listen publishes its own Now Playing while it reads.
+    if Listener.shared.isActive { lastPublished = nil; return }
     let info = MPNowPlayingInfoCenter.default()
     guard let player, let item = player.item, player.host != .none else {
       if lastPublished != nil {

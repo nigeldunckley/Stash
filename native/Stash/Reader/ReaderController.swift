@@ -54,6 +54,8 @@ final class ReaderController: NSObject {
       injectionTime: .atDocumentStart,
       forMainFrameOnly: true
     ))
+    // Listen: sentences, and the mark on the one being read.
+    controller.addUserScript(WKUserScript(source: ListenScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     config.userContentController = controller
     webView = WKWebView(frame: .zero, configuration: config)
     super.init()
@@ -71,6 +73,8 @@ final class ReaderController: NSObject {
     webView.isOpaque = false
     webView.backgroundColor = .clear
     webView.scrollView.backgroundColor = .clear
+    // ⌘F and the Find button use the system's find bar.
+    webView.isFindInteractionEnabled = true
     #endif
   }
 
@@ -102,6 +106,23 @@ final class ReaderController: NSObject {
     let script = ReaderPage.event(event, values)
     webView.evaluateJavaScript("window.stashPreservePosition ? window.stashPreservePosition(() => { \(script) }) : \(script)", completionHandler: nil)
   }
+
+  #if os(iOS)
+  /// The system's find bar over the article.
+  func presentFind() {
+    webView.findInteraction?.presentFindNavigator(showingReplace: false)
+  }
+  #else
+  /// Finds the next (or previous) match and selects it; nil when there's none.
+  func find(_ text: String, backwards: Bool = false) async -> Bool {
+    guard !text.isEmpty else { return false }
+    let configuration = WKFindConfiguration()
+    configuration.backwards = backwards
+    configuration.wraps = true
+    configuration.caseSensitive = false
+    return (try? await webView.find(text, configuration: configuration))?.matchFound ?? false
+  }
+  #endif
 
   /// Opens the reader's contents (a sheet inside the page on iPhone).
   func openContents() {

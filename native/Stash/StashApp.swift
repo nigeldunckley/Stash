@@ -124,6 +124,11 @@ struct StashApp: App {
         Button("Smaller text") { NotificationCenter.default.post(name: .stashSmallerText, object: nil) }
           .keyboardShortcut("-", modifiers: .command)
         Divider()
+        Button("Find in Article…") { NotificationCenter.default.post(name: .stashFind, object: nil) }
+          .keyboardShortcut("f", modifiers: .command)
+        Button("Listen") { NotificationCenter.default.post(name: .stashListen, object: nil) }
+          .keyboardShortcut("l", modifiers: [.option, .command])
+        Divider()
         Button("Toggle Focus mode") { NotificationCenter.default.post(name: .stashToggleFocus, object: nil) }
           .keyboardShortcut("f", modifiers: [.option, .command])
       }
@@ -153,6 +158,12 @@ struct StashApp: App {
           .keyboardShortcut(",", modifiers: .command)
       }
       CommandMenu("Go") { GoCommands() }
+      CommandMenu("Reading") {
+        Button("Find in Article…") { NotificationCenter.default.post(name: .stashFind, object: nil) }
+          .keyboardShortcut("f", modifiers: .command)
+        Button("Listen") { NotificationCenter.default.post(name: .stashListen, object: nil) }
+          .keyboardShortcut("l", modifiers: [.option, .command])
+      }
     }
     #endif
   }

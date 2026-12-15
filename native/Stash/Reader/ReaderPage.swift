@@ -8,6 +8,8 @@ enum ReaderPage {
     var fontFamily: String
     var lineHeight = 160
     var width = 640
+    var theme = "System"
+    var justify = false
   }
 
   /// The web reader, built from packages/appreader with `yarn build-stash-app`.
@@ -59,13 +61,13 @@ enum ReaderPage {
           window.omnivoreViewer = \(viewerJSON)
           window.stashApp = true
           window.stashColophon = \(colophonJSON)
-          window.themeKey = "System"
+          window.themeKey = "\(settings.theme)"
           window.fontSize = \(settings.fontSize)
           window.fontFamily = "\(settings.fontFamily)"
           window.lineHeight = \(settings.lineHeight)
           window.margin = \(1024 - settings.width)
           window.stashReaderWidth = \(settings.width)
-          window.justifyText = false
+          window.justifyText = \(settings.justify)
           window.prefersHighContrastFont = true
           window.enableHighlightBar = true
           window.highlightOnRelease = false

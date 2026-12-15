@@ -261,6 +261,8 @@ extension Notification.Name {
   /// Clicking the sidebar item you're already on: back to that page's top.
   static let stashToggleFocus = Notification.Name("stashToggleFocus")
   static let stashLargerText = Notification.Name("stashLargerText")
+  static let stashFind = Notification.Name("stashFind")
+  static let stashListen = Notification.Name("stashListen")
   static let stashSmallerText = Notification.Name("stashSmallerText")
   static let stashBrowseFeeds = Notification.Name("stashBrowseFeeds")
   static let stashPageTop = Notification.Name("stashPageTop")
