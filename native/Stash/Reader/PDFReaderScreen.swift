@@ -13,6 +13,8 @@ struct PDFReaderScreen: View {
   @State private var loading: Loading = .loading
   @State private var page = 0
   @State private var pageCount = 0
+  /// The page last known to be stored, so only a real change is saved (set once the document opens).
+  @State private var saved: Int?
 
   private enum Loading {
     case loading
@@ -46,10 +48,13 @@ struct PDFReaderScreen: View {
     // Remember the page a moment after you stop turning pages. Opening on the page you left
     // doesn't count as reading.
     .task(id: page) {
-      guard pageCount > 0, page != PDFProgress.page(anchor: item.readingProgressAnchorIndex, count: pageCount) else { return }
+      guard pageCount > 0 else { return }
+      if saved == nil { saved = PDFProgress.page(anchor: item.readingProgressAnchorIndex, count: pageCount) }
+      guard page != saved else { return }
       try? await Task.sleep(for: .milliseconds(800))
       guard !Task.isCancelled else { return }
       try? await Library.setProgress(item.id, percent: PDFProgress.percent(page: page, count: pageCount), anchor: page)
+      saved = page
     }
   }
 
@@ -72,8 +77,16 @@ struct PDFReaderScreen: View {
     loading = .loading
     page = 0
     pageCount = 0
+    saved = nil
     do {
-      loading = .ready(try await PDFStore.fetch(remote, id: item.id))
+      let file = try await PDFStore.fetch(remote, id: item.id)
+      // A file can start with %PDF- and still not open (truncated, damaged): forget it so
+      // "Try again" downloads a fresh copy.
+      guard PDFDocument(url: file) != nil else {
+        PDFStore.remove(id: item.id)
+        throw PDFStore.Failure.notAPDF
+      }
+      loading = .ready(file)
     } catch {
       loading = .failed(error.localizedDescription)
     }

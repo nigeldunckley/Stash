@@ -22,6 +22,26 @@ struct ItemDestination: View {
   }
 }
 
+/// The reader for a library item in a list's reading pane: PDFs get the PDF reader, the rest the
+/// article reader.
+struct ListReader: View {
+  let item: LibraryItem
+  let actions: [ItemAction]
+  let perform: (ItemAction, LibraryItem) -> Void
+  var embedded = false
+  var paneControls = false
+  var onBack: (() -> Void)?
+  var onFocus: (() -> Void)?
+
+  var body: some View {
+    if item.pageType == "FILE" {
+      PDFReaderScreen(item: item, actions: actions, perform: perform, embedded: embedded)
+    } else {
+      ReaderScreen(item: item, actions: actions, perform: perform, embedded: embedded, paneControls: paneControls, onBack: onBack, onFocus: onFocus)
+    }
+  }
+}
+
 /// A screen's title and toolbar, left off when it's shown inside a card.
 struct ScreenChrome<Bar: ToolbarContent>: ViewModifier {
   let embedded: Bool
