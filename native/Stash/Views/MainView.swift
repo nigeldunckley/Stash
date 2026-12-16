@@ -463,14 +463,20 @@ struct PageRow<Content: View>: View {
         }
       } label: {
         Label(extras.first(where: { $0.0 == selection })?.1 ?? moreTitle, systemImage: "chevron.down")
-          .font(.stSmall).lineLimit(1).truncationMode(.middle)
+          .font(.ui(13, extraSelected ? .medium : .regular, relativeTo: .subheadline))
+          .lineLimit(1).truncationMode(.middle)
           .padding(.horizontal, 12).frame(minHeight: 44)
+          // A collection that's open looks as chosen as Latest or Saved would.
+          .foregroundStyle(extraSelected ? Color.stPage : Color.stInk)
+          .background(extraSelected ? Color.stInk : Color.clear, in: Capsule())
       }
-      .foregroundStyle(Color.stInk)
+      .accessibilityAddTraits(extraSelected ? .isSelected : [])
       .accessibilityLabel(moreTitle)
       .accessibilityValue(extras.first(where: { $0.0 == selection })?.1 ?? "")
     }
   }
+
+  private var extraSelected: Bool { extras.contains { $0.0 == selection } }
 
   private func visit(_ page: AppSection) {
     guard !visited.contains(page) else { return }

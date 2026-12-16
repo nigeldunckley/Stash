@@ -249,7 +249,7 @@ struct AllChannelsView: View {
       finishDrag(commit: true)
       return carried
     } isTargeted: { track(Self.page, $0) }
-    .stashPage("All channels", detail: loaded ? "\(channels.count) channels" : nil)
+    .stashPage("All channels", detail: loaded ? (channels.count == 1 ? "1 channel" : "\(channels.count) channels") : nil)
     .toasts(toaster)
     .sheet(item: $sheet) { purpose in
       CollectionSheet(purpose) { name, color in save(purpose, name: name, color: color) }

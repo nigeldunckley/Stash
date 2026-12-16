@@ -30,6 +30,9 @@ struct WatchView: View {
   @State private var layoutWidth: CGFloat = 0
   /// Videos archived, saved or deleted from a shelf, until the shelves next load.
   @State private var gone: Set<String> = []
+  /// The paste-a-link box, shown from the toolbar's + (and always on an empty page).
+  @State private var showingAdd = false
+  @State private var confirmingUnfollow = false
 
   struct Shelf: Identifiable {
     let collection: WatchCollection
@@ -112,6 +115,18 @@ struct WatchView: View {
       .toasts(toaster)
       .stashPage(title, detail: detail, accentDetail: kind != .saved && !showAll, folio: folio) { tools }
       .pageBack(above, enabled: !above.isEmpty) { goUp() }
+      #if os(iOS)
+      .toolbar {
+        if !above.isEmpty {
+          ToolbarItem(placement: .topBarLeading) {
+            Button { withAnimation(StashMotion.feedback) { goUp() } } label: {
+              Label(above.last ?? "Back", systemImage: "chevron.left")
+            }
+            .accessibilityLabel("Back to \(above.last ?? "Latest")")
+          }
+        }
+      }
+      #endif
       .pageTop {
         path = NavigationPath()
         channel = nil
@@ -137,7 +152,9 @@ struct WatchView: View {
         if grid && shelves.isEmpty { Task { shelves = await loadShelves() } }
       }
     }
-    .preference(key: PagePushedKey.self, value: !path.isEmpty)
+    // A channel or collection picked inside the page reads as a page of its own: the row of
+    // pages steps aside and a Back button takes you up.
+    .preference(key: PagePushedKey.self, value: !path.isEmpty || !above.isEmpty)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { layoutWidth = $0 }
   }
 
@@ -149,8 +166,13 @@ struct WatchView: View {
       videoGrid
     } else {
       List {
-        if channel == nil {
-          WatchAddBox { Task { await reload() } }
+        if channel != nil {
+          channelHeader
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+        } else if addBoxShown {
+          WatchAddBox { Task { await reload(); showingAdd = false } }
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
@@ -164,11 +186,11 @@ struct WatchView: View {
         ForEach(videos) { item in
           ZStack {
             NavigationLink(value: item) { EmptyView() }.opacity(0)
-            card(item)
+            VideoCompactRow(item: item, channelName: channel == nil ? channelName(item) : nil, unseen: isUnseen(item))
           }
           .listRowSeparator(.hidden)
           .listRowBackground(Color.clear)
-          .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+          .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
           .itemSwipes(item, unseen: isUnseen(item), perform: perform)
           .itemMenu(item, unseen: isUnseen(item), perform: perform)
           .task { await list.loadMore(after: item) }
@@ -189,7 +211,7 @@ struct WatchView: View {
     // for new videos.
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 26) {
-        if channel == nil { WatchAddBox { Task { await reload() } } }
+        if channel != nil { channelHeader } else if addBoxShown { WatchAddBox { Task { await reload(); showingAdd = false } } }
         if isFront { frontSections }
         ForEach(Array(dayGroups.enumerated()), id: \.element.label) { index, group in
           // Collection shelves come after Today's videos, or first when nothing came out today.
@@ -391,7 +413,7 @@ struct WatchView: View {
   private var detail: String? {
     guard let total = list.total else { return nil }
     if kind == .saved { return "\(total) saved" }
-    return showAll ? "\(total) videos" : "\(total) new"
+    return showAll ? (total == 1 ? "1 video" : "\(total) videos") : "\(total) new"
   }
 
   /// Videos grouped by the day they came out; saved videos stay in one group, in their order.
@@ -420,13 +442,18 @@ struct WatchView: View {
 
   @ViewBuilder
   private var tools: some View {
+    if channel == nil {
+      Button { withAnimation(StashMotion.feedback) { showingAdd.toggle() } } label: {
+        Label("Add a video or channel", systemImage: showingAdd ? "xmark" : "plus")
+      }
+      .help("Paste a video or channel link, or search YouTube")
+    }
     if kind != .saved {
       #if os(macOS)
       StashSegmented(selection: $length, LengthFilter.allCases.map { StashSegmented<LengthFilter>.Option($0.title, $0) })
       StashSegmented(selection: $showAll, [.init("New", false), .init("All", true)])
       Menu {
         channelPickers(inline: true)
-        channelSettings
       } label: {
         Label(channel?.name ?? collection?.name ?? "All channels", systemImage: "line.3.horizontal.decrease")
       }
@@ -449,7 +476,6 @@ struct WatchView: View {
         }
         .pickerStyle(.menu)
         channelPickers(inline: false)
-        channelSettings
       } label: {
         Label("Filter", systemImage: isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
       }
@@ -498,27 +524,78 @@ struct WatchView: View {
     ForEach(collections) { Text($0.name).tag(Optional($0)) }
   }
 
-  /// The picked channel's own settings.
+  /// The add box shows when asked for, and on a page with nothing on it yet.
+  private var addBoxShown: Bool {
+    showingAdd || (!list.isLoading && list.visibleItems.isEmpty && list.error == nil && channel == nil)
+  }
+
+  /// A channel's own page: its icon, where it's from, and its settings in plain view.
   @ViewBuilder
-  private var channelSettings: some View {
+  private var channelHeader: some View {
     if let channel {
-      Section(channel.name) {
-        Toggle("Hide videos under 3 minutes", isOn: Binding(
-          get: { channel.hideShortVideos ?? false },
-          set: { value in updateChannel(channel, hideShortVideos: value) }
-        ))
-        Text("Also hides short regular videos. Applies to future imports, not Saved videos.").font(.stSmall)
-        if !collections.isEmpty {
-          Picker("Collection", selection: Binding(
-            get: { channel.collectionId ?? "" },
-            set: { value in updateChannel(channel, collectionId: value) }
-          )) {
-            Text("No collection").tag("")
-            ForEach(collections) { Text($0.name).tag($0.id) }
+      VStack(alignment: .leading, spacing: 12) {
+        HStack(spacing: 12) {
+          SiteIcon(url: channel.icon.flatMap(URL.init(string:)), size: 44)
+            .background(Color.stLine, in: Circle())
+            .clipShape(Circle())
+          // The page title already names the channel; this says what it is and where it lives.
+          VStack(alignment: .leading, spacing: 2) {
+            Text("YouTube channel").font(.ui(14, .medium)).foregroundStyle(Color.stInk)
+            Text(collections.first(where: { $0.id == channel.collectionId }).map { "In \($0.name)" } ?? "Not in a collection")
+              .font(.stSmall).foregroundStyle(Color.stMuted)
+          }
+          Spacer(minLength: 0)
+          if let url = channel.url.flatMap(URL.init(string:)) {
+            Link(destination: url) { Label("Open on YouTube", systemImage: "arrow.up.right.square") }
+              .labelStyle(.iconOnly)
+              .font(.ui(17))
+              .frame(minWidth: 44, minHeight: 44)
+              .help("Open on YouTube")
           }
         }
-        Button("Unfollow \(channel.name)", role: .destructive) { unfollow(channel) }
+        Toggle(isOn: Binding(
+          get: { channel.hideShortVideos ?? false },
+          set: { value in updateChannel(channel, hideShortVideos: value) }
+        )) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Hide videos under 3 minutes").font(.ui(14))
+            Text("For new videos from this channel. Saved videos stay.").font(.stSmall).foregroundStyle(Color.stMuted)
+          }
+        }
+        .tint(Color.stAccent)
+        HStack(spacing: 10) {
+          if !collections.isEmpty {
+            Menu {
+              Picker("Collection", selection: Binding(
+                get: { channel.collectionId ?? "" },
+                set: { value in updateChannel(channel, collectionId: value) }
+              )) {
+                Text("No collection").tag("")
+                ForEach(collections) { Text($0.name).tag($0.id) }
+              }
+            } label: {
+              Label(collections.first(where: { $0.id == channel.collectionId })?.name ?? "Add to a collection",
+                    systemImage: "square.stack")
+                .font(.ui(13))
+                .labelStyle(.titleAndIcon)
+            }
+            .tint(Color.stAccentText)
+            .fixedSize()
+          }
+          Spacer(minLength: 0)
+          Button("Unfollow", role: .destructive) { confirmingUnfollow = true }
+            .font(.ui(13))
+            .foregroundStyle(.red)
+            .buttonStyle(.borderless)
+            .confirmationDialog("Unfollow \(channel.name)?", isPresented: $confirmingUnfollow, titleVisibility: .visible) {
+              Button("Unfollow", role: .destructive) { unfollow(channel) }
+            } message: {
+              Text("Its videos leave Latest. Videos you saved stay.")
+            }
+        }
       }
+      .padding(14)
+      .background(Color.stSunken, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
     }
   }
 

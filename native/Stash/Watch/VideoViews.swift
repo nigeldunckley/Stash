@@ -10,8 +10,8 @@ struct VideoCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 9) {
+      // The thumbnail's progress bar already says how far you got; no corner ribbon as well.
       VideoThumbnail(item: item)
-        .placeRibbon(item.isPartRead, inset: 6)
       VStack(alignment: .leading, spacing: 6) {
         Text(item.title)
           .font(.stVideoTitle)
@@ -44,6 +44,42 @@ struct VideoCard: View {
         .foregroundStyle(Color.stMuted)
       }
       .padding(.horizontal, 2)
+    }
+    .contentShape(Rectangle())
+    .momentSource(item)
+  }
+}
+
+/// iPhone's list row for a video: a 132pt thumbnail beside the title, channel and age, so
+/// five or six fit on a screen rather than one and a half cards.
+struct VideoCompactRow: View {
+  let item: LibraryItem
+  var channelName: String?
+  var unseen = false
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 12) {
+      VideoThumbnail(item: item)
+        .frame(width: 132)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(item.title)
+          .font(.ui(15, .medium, relativeTo: .headline))
+          .foregroundStyle(Color.stInk)
+          .lineLimit(3)
+          .multilineTextAlignment(.leading)
+        HStack(spacing: 5) {
+          if unseen {
+            Circle().fill(Color.stAccent).frame(width: 6, height: 6)
+              .accessibilityLabel("New")
+          }
+          Text([channelName ?? item.author ?? item.source, shortAge(item.publishedAt ?? item.savedAt)]
+            .joined(separator: " · "))
+            .lineLimit(1)
+        }
+        .font(.stSmall)
+        .foregroundStyle(Color.stMuted)
+      }
+      Spacer(minLength: 0)
     }
     .contentShape(Rectangle())
     .momentSource(item)

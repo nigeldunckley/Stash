@@ -364,7 +364,7 @@ struct PlayerScreen: View {
         Text(phonePlayer ? "Next in this session" : "Up next")
           .font(.ui(13, .medium)).foregroundStyle(Color.stMuted)
         Spacer()
-        Text("\(player.upNext.count) videos")
+        Text(player.upNext.count == 1 ? "1 video" : "\(player.upNext.count) videos")
           .font(.stDetail).foregroundStyle(Color.stMuted)
       }
       .padding(.bottom, 6)
