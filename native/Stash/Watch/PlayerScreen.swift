@@ -24,7 +24,6 @@ struct PlayerScreen: View {
   @State private var opened = false
   @State private var draggingID: String?
   /// iPhone: Up next, Chapters and About open in a sheet over the stage.
-  @State private var showingContextSheet = false
   #if os(iOS)
   @Environment(\.verticalSizeClass) private var verticalSizeClass
   #endif
@@ -85,7 +84,9 @@ struct PlayerScreen: View {
           ScrollView {
             VStack(alignment: .leading, spacing: 16) {
               details
-              if phonePlayer { contextButtons } else { tabs }
+              // Up next, Chapters and About sit right under the video on iPhone too, so the
+              // lower half of the screen isn't left empty behind three buttons.
+              tabs
             }
             .padding(16)
           }
@@ -100,8 +101,6 @@ struct PlayerScreen: View {
     .statusBarHidden(fullScreenStage)
     .persistentSystemOverlays(fullScreenStage ? .hidden : .automatic)
     .animation(reduceMotion ? nil : StashMotion.layout(reduceMotion: false), value: fullScreenStage)
-    .onChange(of: fullScreenStage) { _, full in if full { showingContextSheet = false } }
-    .sheet(isPresented: $showingContextSheet) { contextSheet }
     #endif
     .onChange(of: current.id) { _, _ in scrubbingTime = nil }
     .onAppear {
@@ -243,6 +242,11 @@ struct PlayerScreen: View {
     GlassEffectContainer(spacing: 10) {
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 10) { playbackButtons; playbackTime; Spacer(minLength: 8); playbackOptions }
+        // iPhone: the time steps up beside the scrubber's end so the buttons keep to one row.
+        VStack(alignment: .trailing, spacing: 2) {
+          playbackTime
+          HStack(spacing: 10) { playbackButtons; Spacer(minLength: 8); playbackOptions }
+        }
         VStack(alignment: .leading, spacing: 8) {
           HStack(spacing: 10) { playbackButtons; Spacer(minLength: 8); playbackTime }
           HStack(spacing: 10) { Spacer(); playbackOptions }
@@ -313,28 +317,7 @@ struct PlayerScreen: View {
     .help("Playback speed, remembered for this channel")
   }
 
-  #if os(iOS)
-  /// iPhone: Up next, Chapters and About as glass capsules that open the context sheet.
-  private var contextButtons: some View {
-    GlassEffectContainer(spacing: 8) {
-      HStack(spacing: 8) {
-        ForEach(PlayerTab.allCases) { option in
-          Button {
-            tab = option
-            showingContextSheet = true
-          } label: {
-            Text(contextTitle(option))
-              .font(.ui(14, .medium))
-              .lineLimit(1)
-              .frame(maxWidth: .infinity, minHeight: 36)
-          }
-          .buttonStyle(.playerGlassCapsule)
-        }
-      }
-    }
-    .padding(.top, 4)
-  }
-
+  /// A tab's name with how many it holds: "Up next · 3", "Chapters · 5".
   private func contextTitle(_ option: PlayerTab) -> String {
     switch option {
     case .upNext: return player.upNext.isEmpty ? "Up next" : "Up next · \(player.upNext.count)"
@@ -344,33 +327,6 @@ struct PlayerScreen: View {
     case .about: return "About"
     }
   }
-
-  /// Up next, Chapters and About over the stage, at half height so the video stays in view.
-  private var contextSheet: some View {
-    NavigationStack {
-      ScrollView { tabContent.padding(16) }
-        .safeAreaInset(edge: .top, spacing: 0) {
-          Picker("Show", selection: $tab) {
-            ForEach(PlayerTab.allCases) { Text($0.rawValue).tag($0) }
-          }
-          .pickerStyle(.segmented)
-          .padding(.horizontal, 16)
-          .padding(.bottom, 8)
-        }
-        .navigationTitle(current.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-          ToolbarItem(placement: .confirmationAction) {
-            Button(role: .close) { showingContextSheet = false }
-          }
-        }
-    }
-    .presentationDetents([.medium, .large])
-    .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-  }
-  #else
-  private var contextButtons: some View { EmptyView() }
-  #endif
 
   private var tabs: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -387,7 +343,7 @@ struct PlayerScreen: View {
           Button {
             withAnimation(reduceMotion ? nil : StashMotion.feedback) { tab = option }
           } label: {
-            Text(option.rawValue)
+            Text(contextTitle(option))
               .font(.ui(14, tab == option ? .semibold : .regular))
               .foregroundStyle(tab == option ? Color.stInk : Color.stMuted)
               .padding(.vertical, 13)

@@ -215,16 +215,16 @@ struct PlayerControls: View {
   var body: some View {
     HStack(spacing: 14) {
       Button { player.skip(-10) } label: { Image(systemName: "gobackward.10") }
-        .help("Back 10 seconds")
+        .help("Back 10 seconds").accessibilityLabel("Back 10 seconds")
       Button { player.toggle() } label: {
         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").frame(width: 18)
       }
-      .help(player.isPlaying ? "Pause" : "Play")
+      .help(player.isPlaying ? "Pause" : "Play").accessibilityLabel(player.isPlaying ? "Pause" : "Play")
       Button { player.skip(10) } label: { Image(systemName: "goforward.10") }
-        .help("Forward 10 seconds")
+        .help("Forward 10 seconds").accessibilityLabel("Forward 10 seconds")
       Button { player.next() } label: { Image(systemName: "forward.end.fill") }
         .disabled(player.upNext.isEmpty)
-        .help("Next video")
+        .help("Next video").accessibilityLabel("Next video")
     }
     .buttonStyle(.plain)
     .font(.ui(15))

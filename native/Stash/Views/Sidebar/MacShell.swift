@@ -144,6 +144,8 @@ struct MacShell: View {
 
   private var windowTitle: String {
     if showingPlayer { return player.item?.title ?? "Watch" }
+    // A video open on a Watch page names the window, rather than the page it came from.
+    if case .screen = player.host, let item = player.item, isWatchPage(section) { return item.title }
     switch section {
     case .home, .search: return "Home"
     case .edition: return "The Edition"
@@ -157,6 +159,13 @@ struct MacShell: View {
     case .savedVideos: return "Saved videos"
     case .settings: return "Settings"
     case .collection(let id): return collections.first(where: { $0.id == id })?.name ?? "Latest videos"
+    }
+  }
+
+  private func isWatchPage(_ page: AppSection) -> Bool {
+    switch page {
+    case .channels, .watch, .savedVideos, .collection: return true
+    default: return false
     }
   }
 

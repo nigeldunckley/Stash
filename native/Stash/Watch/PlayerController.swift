@@ -347,11 +347,13 @@ final class PlayerController: NSObject {
   }
 
   /// A page holding the YouTube player, which reports its time and state back to the app.
+  /// YouTube's own controls and annotations are off (controls=0, iv_load_policy=3): Stash's
+  /// scrubber and buttons under the video are the only set.
   private static func page(videoID: String, start: Int) -> String {
     let originParam = StashConfig.server.absoluteString
       .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
       .addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-    let src = "\(origin)/embed/\(videoID)?autoplay=1&playsinline=1&rel=0&cc_load_policy=0&enablejsapi=1&origin=\(originParam)"
+    let src = "\(origin)/embed/\(videoID)?autoplay=1&playsinline=1&rel=0&cc_load_policy=0&controls=0&iv_load_policy=3&fs=0&enablejsapi=1&origin=\(originParam)"
       + (start > 0 ? "&start=\(start)" : "")
     return """
     <!DOCTYPE html>
