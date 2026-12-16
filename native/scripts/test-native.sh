@@ -59,3 +59,8 @@ swiftc -swift-version 5 -parse-as-library \
 "$stash_test_dir/discover-regression"
 node native/Tests/reader-bridge.cjs
 node native/Tests/player-captions.cjs
+swiftc -swift-version 5 -parse-as-library \
+  native/Stash/Store/StoreModels.swift native/Stash/Store/StoreMerge.swift native/Stash/Store/LibraryBackup.swift \
+  native/Tests/LibraryBackupRegression.swift \
+  -o "$stash_test_dir/library-backup-regression"
+"$stash_test_dir/library-backup-regression"
