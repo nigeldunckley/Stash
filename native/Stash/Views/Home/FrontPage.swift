@@ -42,6 +42,9 @@ struct FrontMasthead: View {
     }
   }
 }
+#endif
+
+// Shared with iPad, whose Home opens a story beside the same column of headlines.
 
 /// A mono label: "THE VERGE · 12 MIN AGO", with the source in ink and an orange dot when unseen.
 struct StoryKicker: View {
@@ -70,6 +73,7 @@ func storyDetail(_ item: LibraryItem) -> String {
   return [shortAge(item.date), length].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
 }
 
+#if os(macOS)
 /// The newest story, set large: its picture, the source, a serif headline and the feed's summary.
 struct LeadStory: View {
   let item: LibraryItem
@@ -171,6 +175,8 @@ struct StoryCard: View {
   }
 }
 
+#endif
+
 /// A headline on its own, for older stories and for the column beside an open story.
 struct HeadlineRow: View {
   let item: LibraryItem
@@ -230,6 +236,7 @@ struct RiverHeading<Trailing: View>: View {
   }
 }
 
+#if os(macOS)
 /// A side-column section's heading: a mono label over a 1pt ink rule, with an optional link.
 struct ColumnHeading: View {
   let title: String

@@ -146,7 +146,7 @@ struct HomeView: View {
       .padding(20).presentationDetents([.medium])
       .onAppear { captureFocused = true }
     }
-    .sheet(item: $peek) { item in
+    .sheet(item: sheetPeek) { item in
       peekCard(item, inSheet: true)
         .presentationDetents([.large])
         .presentationCornerRadius(22)
@@ -544,6 +544,8 @@ struct HomeView: View {
     open(item, from: .feeds)
   }
 
+  #endif
+
   // MARK: An item opened from Home
 
   /// Wide enough to keep the list beside the item.
@@ -604,21 +606,25 @@ struct HomeView: View {
           .padding(.bottom, 16)
         }
         .scrollContentBackground(.hidden)
+        #if os(macOS)
         .focusable()
         .focused($sourceFocused)
         .focusEffectDisabled()
         .onKeyPress(.downArrow) { move(1); return .handled }
         .onKeyPress(.upArrow) { move(-1); return .handled }
+        #endif
         .onAppear { if let id = peek?.id { proxy.scrollTo(id, anchor: .center) } }
         .onChange(of: peek?.id) { _, id in
           guard let id else { return }
           withAnimation(reduceMotion ? nil : StashMotion.feedback) { proxy.scrollTo(id) }
         }
       }
+      #if os(macOS)
       Text("↑ ↓ next story · Esc back to Home")
         .font(.mono(11))
         .foregroundStyle(Color.stMuted)
         .padding(.bottom, 12)
+      #endif
     }
     .padding(.leading, 10)
     .padding(.trailing, 10)
@@ -644,24 +650,48 @@ struct HomeView: View {
       item: item, source: channelName(item) ?? item.source,
       unseen: fromFeeds && unseen, selected: peek?.id == item.id, read: fromFeeds && !unseen
     ) {
+      #if os(macOS)
       sourceFocused = true
+      #endif
       show(item)
     }
     .id(item.id)
     .itemMenu(item, unseen: unseen, perform: perform)
   }
-  #endif
 
   // MARK: iOS layouts
 
   #if os(iOS)
+  /// iPad with room for Home's own layout. There an item opens in place of Home, beside the
+  /// list it came from, rather than in a sheet.
+  private var padWide: Bool { UIDevice.current.userInterfaceIdiom == .pad && contentWidth >= 640 }
+
   @ViewBuilder
   private var content: some View {
-    if UIDevice.current.userInterfaceIdiom == .pad && contentWidth >= 640 {
-      padHome
+    if padWide {
+      ZStack {
+        padHome
+          .opacity(peek == nil ? 1 : 0)
+          .allowsHitTesting(peek == nil)
+          .environment(\.isActivePage, isActivePage && peek == nil)
+          .accessibilityHidden(peek != nil)
+        if let peek {
+          openItem(peek)
+            .transition(.opacity)
+        }
+      }
+      .animation(reduceMotion ? StashMotion.fade : StashMotion.change, value: peek == nil)
     } else {
       phoneHome
     }
+  }
+
+  /// The open item as a sheet, on iPhone and a narrow iPad window only.
+  private var sheetPeek: Binding<LibraryItem?> {
+    Binding(
+      get: { padWide ? nil : peek },
+      set: { if !padWide { peek = $0 } }
+    )
   }
 
   /// A List, so rows swipe: right to save, left to archive.
