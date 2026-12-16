@@ -64,8 +64,8 @@ struct MainView: View {
   @SceneStorage("watchPage") private var watchPageKey = "channels"
   @State private var showingEdition = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  #if os(iOS)
   @Environment(PlayerController.self) private var player
+  #if os(iOS)
   /// The full player, opened from the mini player.
   @State private var showingPlayer = false
   /// "Save a link", from Home or ⌘N on an iPad keyboard.
@@ -347,6 +347,20 @@ struct MainView: View {
       await edition.refresh()
       go(edition.isOut ? .edition : .home)
     case .watch: go(.channels)
+    case .video:
+      // Open Latest, then the video itself: in the player on iPhone and iPad, in the mini
+      // player on the Mac.
+      go(.channels)
+      let id = Notifier.shared.pendingVideoID
+      Notifier.shared.pendingVideoID = nil
+      guard let id, let item = try? await Library.search("includes:\(id)", first: 1).items.first else { return }
+      player.queue = [item]
+      player.play(item)
+      #if os(iOS)
+      showingPlayer = true
+      #else
+      player.host = .mini
+      #endif
     }
   }
 

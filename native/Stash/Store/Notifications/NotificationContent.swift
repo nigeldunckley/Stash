@@ -11,10 +11,19 @@ enum NotificationContent {
   struct NewVideo: Equatable {
     var title: String
     var channel: String
+    /// The video's library id and thumbnail, so a single new video can open itself, be saved
+    /// from the notification and show its picture.
+    var id: String? = nil
+    var image: String? = nil
   }
 
-  /// Where a tap on a notification goes.
-  enum Route: String { case edition, watch }
+  /// Where a tap on a notification goes: The Edition, Latest, or one video.
+  enum Route: String { case edition, watch, video }
+
+  /// The new-video notification's buttons.
+  static let videoCategory = "com.nigeldunckley.stash.video"
+  static let watchAction = "watch"
+  static let saveAction = "save"
 
   // MARK: The Edition
 

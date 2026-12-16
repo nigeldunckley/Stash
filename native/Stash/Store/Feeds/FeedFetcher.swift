@@ -233,7 +233,7 @@ final class FeedFetcher {
       store.context.insert(item)
       added += 1
       if isVideo, NotificationContent.shouldAnnounce(published: published, isShort: entry.isShort, channelWasFetchedBefore: fetchedBefore) {
-        foundVideos.append(.init(title: item.title, channel: siteName ?? "YouTube"))
+        foundVideos.append(.init(title: item.title, channel: siteName ?? "YouTube", id: id, image: item.image))
       }
     }
     return added

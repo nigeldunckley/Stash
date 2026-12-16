@@ -12,12 +12,22 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
   /// A tap that arrived before the app's window was ready to act on it.
   @MainActor var pendingRoute: NotificationContent.Route?
+  /// The video a tapped new-video notification was about.
+  @MainActor var pendingVideoID: String?
 
   private var center: UNUserNotificationCenter { .current() }
 
   /// Listens for taps. Call once at launch.
   func start() {
     center.delegate = self
+    // One new video: Watch now opens it, Save for later saves it without opening Stash.
+    let watch = UNNotificationAction(identifier: NotificationContent.watchAction, title: "Watch now",
+                                     options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "play.fill"))
+    let save = UNNotificationAction(identifier: NotificationContent.saveAction, title: "Save for later",
+                                    options: [], icon: UNNotificationActionIcon(systemImageName: "bookmark"))
+    center.setNotificationCategories([
+      UNNotificationCategory(identifier: NotificationContent.videoCategory, actions: [watch, save], intentIdentifiers: []),
+    ])
   }
 
   // MARK: Permission
@@ -67,6 +77,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     content.body = message.body
     content.threadIdentifier = "videos"
     content.userInfo = ["route": NotificationContent.Route.watch.rawValue]
+    // One video: its thumbnail, its buttons, and a tap that opens it rather than Latest.
+    if videos.count == 1, let video = videos.first, let id = video.id {
+      content.userInfo = ["route": NotificationContent.Route.video.rawValue, "itemID": id]
+      content.categoryIdentifier = NotificationContent.videoCategory
+      if let attachment = await thumbnail(video.image) { content.attachments = [attachment] }
+    }
     do {
       try await center.add(UNNotificationRequest(identifier: "com.nigeldunckley.stash.videos.\(UUID().uuidString)", content: content, trigger: nil))
     } catch {
@@ -74,13 +90,33 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
+  /// The video's picture as a file the notification can show. Nil when there's none or it
+  /// doesn't download quickly; the notification goes without.
+  private func thumbnail(_ address: String?) async -> UNNotificationAttachment? {
+    guard let address, let url = URL(string: address) else { return nil }
+    var request = URLRequest(url: url)
+    request.timeoutInterval = 8
+    guard let (data, response) = try? await URLSession.shared.data(for: request),
+          (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else { return nil }
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jpg")
+    guard (try? data.write(to: file)) != nil else { return nil }
+    return try? UNNotificationAttachment(identifier: "thumbnail", url: file)
+  }
+
   // MARK: Taps
 
   func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-    guard let name = response.notification.request.content.userInfo["route"] as? String,
+    let info = response.notification.request.content.userInfo
+    guard let name = info["route"] as? String,
           let route = NotificationContent.Route(rawValue: name) else { return }
+    let itemID = info["itemID"] as? String
+    if response.actionIdentifier == NotificationContent.saveAction, let itemID {
+      try? await Library.move(itemID, to: "inbox")
+      return
+    }
     await MainActor.run {
       pendingRoute = route
+      pendingVideoID = itemID
       NotificationCenter.default.post(name: .stashOpenRoute, object: route.rawValue)
     }
   }
