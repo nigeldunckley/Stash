@@ -100,6 +100,31 @@ final class ArticleExtractor: NSObject {
     }
   }
 
+  /// Runs the script with the same time limit as a load: a page whose own scripts keep it busy
+  /// would otherwise never answer, and the article would wait for good.
+  private func evaluate(_ script: String, in webView: WKWebView) async throws -> Any? {
+    let once = Once()
+    return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Any?, Error>) in
+      once.continuation = continuation
+      webView.evaluateJavaScript(script) { value, error in
+        once.resume(with: error.map { .failure($0) } ?? .success(value))
+      }
+      Task { @MainActor in
+        try? await Task.sleep(for: .seconds(Self.timeout))
+        once.resume(with: .failure(ExtractionError.timedOut))
+      }
+    }
+  }
+
+  /// Resumes a script's continuation exactly once, whether the page or the timeout gets there first.
+  @MainActor private final class Once {
+    var continuation: CheckedContinuation<Any?, Error>?
+    func resume(with result: Result<Any?, Error>) {
+      continuation?.resume(with: result)
+      continuation = nil
+    }
+  }
+
   private func complete(_ result: Result<Void, Error>) {
     finished?.resume(with: result)
     finished = nil
@@ -126,7 +151,7 @@ final class ArticleExtractor: NSObject {
         return { page, article };
       })()
       """
-    let value = try await webView.evaluateJavaScript(script)
+    let value = try await evaluate(script, in: webView)
     guard let result = value as? [String: Any], let page = result["page"] as? String else { throw ExtractionError.notAnArticle }
     guard let article = result["article"] as? [String: Any], let content = article["content"] as? String,
           let text = article["textContent"] as? String, text.split(whereSeparator: \.isWhitespace).count >= 40 else {
