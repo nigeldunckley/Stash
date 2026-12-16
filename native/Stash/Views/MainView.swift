@@ -147,9 +147,11 @@ struct MainView: View {
 
   private var shell: some View {
     tabs
-    // The video you left, just above the tab bar (on iPad, in the corner).
-    .overlay(alignment: wide ? .bottomTrailing : .bottom) {
-      if player.host == .mini {
+    // iPhone: the video you left is the tab bar's accessory, just above the tabs.
+    .modifier(MiniAccessorySlot(enabled: !wide && player.host == .mini) { showingPlayer = true })
+    // iPad: a card in the corner.
+    .overlay(alignment: .bottomTrailing) {
+      if wide && player.host == .mini {
         MiniPlayer(onExpand: { showingPlayer = true })
           .frame(maxWidth: 460)
           .padding(20)
@@ -174,7 +176,8 @@ struct MainView: View {
     .sheet(isPresented: $showingPlayer) {
       if let item = player.item {
         NavigationStack {
-          PlayerScreen(item: item, queue: player.queue, actions: [], perform: { _, _ in }, resumePlayback: false, onMini: { showingPlayer = false })
+          PlayerScreen(item: item, queue: player.queue, actions: playerActions(for: item), perform: performFromPlayer, resumePlayback: false, onMini: { showingPlayer = false })
+            .toasts(Toaster.shared)
             .toolbar {
               ToolbarItem(placement: .cancellationAction) {
                 Button("Done") { showingPlayer = false }
@@ -190,6 +193,18 @@ struct MainView: View {
     }
     .onReceive(NotificationCenter.default.publisher(for: .stashCapture)) { _ in capturing = true }
     .onReceive(NotificationCenter.default.publisher(for: .stashOpenSettings)) { _ in showingSettings = true }
+  }
+
+  /// What the player opened from the mini player offers, as the list it came from would.
+  private func playerActions(for item: LibraryItem) -> [ItemAction] {
+    if item.isFeedItem { return [.save, .archive] }
+    return item.isArchived ? [.unarchive, .delete] : [.archive, .delete]
+  }
+
+  /// Runs a Save, Archive or Delete from the reopened player. Lists catch up on their own,
+  /// as every library change is published.
+  private func performFromPlayer(_ action: ItemAction, _ item: LibraryItem) {
+    runItemAction(action, item, toaster: Toaster.shared, remove: {}, restore: {})
   }
 
   /// One system TabView. On iPhone: Home, Read, Watch and Search in the floating glass tab bar.
@@ -379,12 +394,17 @@ struct PageRow<Content: View>: View {
   var moreTitle = "More"
   @ViewBuilder let content: (AppSection) -> Content
   @State private var visited: [AppSection] = []
+  /// Pages that have something pushed on them: a video, a channel, All channels.
+  @State private var pushed: Set<AppSection> = []
 
   var body: some View {
     ZStack {
       ForEach(visited, id: \.self) { page in
         let active = page == selection
         content(page)
+          .onPreferenceChange(PagePushedKey.self) { isPushed in
+            if isPushed { pushed.insert(page) } else { pushed.remove(page) }
+          }
           .opacity(active ? 1 : 0)
           .allowsHitTesting(active)
           .disabled(!active)
@@ -396,21 +416,26 @@ struct PageRow<Content: View>: View {
     .onAppear { visit(selection) }
     .onChange(of: selection) { _, page in visit(page) }
     // The pages scroll under the row, which takes the system's scroll edge effect.
+    // Only a page's own front shows the row; a pushed page gets the plain back button alone.
     .safeAreaBar(edge: .top, spacing: 0) {
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 8) {
-          primaryPages
-          moreMenu
-          Spacer(minLength: 0)
-        }
-        VStack(alignment: .leading, spacing: 6) {
-          HStack(spacing: 8) { primaryPages; Spacer(minLength: 0) }
-          moreMenu.frame(maxWidth: .infinity, alignment: .leading)
-        }
-      }
-      .padding(.horizontal, 16)
-      .padding(.vertical, 6)
+      if !pushed.contains(selection) { row }
     }
+  }
+
+  private var row: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 8) {
+        primaryPages
+        moreMenu
+        Spacer(minLength: 0)
+      }
+      VStack(alignment: .leading, spacing: 6) {
+        HStack(spacing: 8) { primaryPages; Spacer(minLength: 0) }
+        moreMenu.frame(maxWidth: .infinity, alignment: .leading)
+      }
+    }
+    .padding(.horizontal, 16)
+    .padding(.vertical, 6)
   }
 
   @ViewBuilder
@@ -451,6 +476,28 @@ struct PageRow<Content: View>: View {
     guard !visited.contains(page) else { return }
     visited.append(page)
     if visited.count > 8 { visited.removeFirst() }
+  }
+}
+#endif
+
+/// Whether a page inside Read or Watch has pushed something, so the page row above it steps aside.
+struct PagePushedKey: PreferenceKey {
+  static let defaultValue = false
+  static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+#if os(iOS)
+/// The mini player in the tab bar's bottom accessory slot, shown only while a video is minimised.
+private struct MiniAccessorySlot: ViewModifier {
+  let enabled: Bool
+  let onExpand: () -> Void
+
+  func body(content: Content) -> some View {
+    if #available(iOS 26.1, *) {
+      content.tabViewBottomAccessory(isEnabled: enabled) { MiniAccessory(onExpand: onExpand) }
+    } else {
+      content.tabViewBottomAccessory { if enabled { MiniAccessory(onExpand: onExpand) } }
+    }
   }
 }
 #endif

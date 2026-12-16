@@ -137,6 +137,7 @@ struct WatchView: View {
         if grid && shelves.isEmpty { Task { shelves = await loadShelves() } }
       }
     }
+    .preference(key: PagePushedKey.self, value: !path.isEmpty)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { layoutWidth = $0 }
   }
 
