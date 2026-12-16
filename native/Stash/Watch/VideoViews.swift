@@ -53,11 +53,16 @@ struct VideoCard: View {
 struct VideoThumbnail: View {
   let item: LibraryItem
 
+  /// The item's own picture, or YouTube's standard thumbnail when the feed didn't carry one.
+  private var imageURL: URL? {
+    item.imageURL ?? Watch.videoID(item).flatMap { URL(string: "https://i.ytimg.com/vi/\($0)/hqdefault.jpg") }
+  }
+
   var body: some View {
     Color.stSunken
       .aspectRatio(16 / 9, contentMode: .fit)
       .overlay {
-        FadeImage(url: item.imageURL)
+        FadeImage(url: imageURL)
       }
       .clipped()
       .overlay(alignment: .bottomTrailing) {
