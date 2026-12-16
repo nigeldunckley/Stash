@@ -168,6 +168,11 @@ final class PlayerController: NSObject {
   /// A player screen came into sight: the video moves onto it.
   func screenShown(_ id: UUID) {
     screenID = id
+    #if os(macOS)
+    // A page can redraw while you're in another app. That mustn't pull the video out of the
+    // floating window: it comes back to this screen when you return.
+    if host == .floating && !NSApp.isActive { return }
+    #endif
     host = .screen(id)
   }
 
