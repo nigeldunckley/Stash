@@ -192,9 +192,15 @@ struct WatchView: View {
           .listRowBackground(Color.clear)
           .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
           .itemSwipes(item, unseen: isUnseen(item), perform: perform)
-          .itemMenu(item, unseen: isUnseen(item), perform: perform)
+          .itemMenu(item, unseen: isUnseen(item), perform: perform) { moveCommands(item) }
           .task { await list.loadMore(after: item) }
         }
+        // Saved is a queue you arrange: hold a row and drag it.
+        .onMove(perform: kind == .saved ? { from, to in
+          var ids = videos.map(\.id)
+          ids.move(fromOffsets: from, toOffset: to)
+          setSavedOrder(ids)
+        } : nil)
         if list.isLoading && !list.items.isEmpty {
           HStack { Spacer(); ProgressView(); Spacer() }.stashListRow()
         }
@@ -228,7 +234,7 @@ struct WatchView: View {
                 NavigationLink(value: item) { card(item) }
                   .buttonStyle(.plain)
                   .cardHover()
-                  .itemMenu(item, unseen: isUnseen(item), perform: perform)
+                  .itemMenu(item, unseen: isUnseen(item), perform: perform) { moveCommands(item) }
                   .task { await list.loadMore(after: item) }
               }
             }
@@ -632,6 +638,36 @@ struct WatchView: View {
   private func channelName(_ item: LibraryItem) -> String? {
     guard let value = item.subscription else { return nil }
     return subscriptions.first { $0.url == value || $0.name == value }?.name
+  }
+
+  /// Move to the top or bottom of Saved, from a video's menu (the Mac's grid has no drag).
+  @ViewBuilder
+  private func moveCommands(_ item: LibraryItem) -> some View {
+    if kind == .saved, videos.count > 1 {
+      let ids = videos.map(\.id)
+      if ids.first != item.id {
+        Button { setSavedOrder([item.id] + ids.filter { $0 != item.id }) } label: {
+          Label("Move to top", systemImage: "arrow.up.to.line")
+        }
+      }
+      if ids.last != item.id {
+        Button { setSavedOrder(ids.filter { $0 != item.id } + [item.id]) } label: {
+          Label("Move to bottom", systemImage: "arrow.down.to.line")
+        }
+      }
+      Divider()
+    }
+  }
+
+  private func setSavedOrder(_ ids: [String]) {
+    let previous = savedOrder
+    withAnimation(StashMotion.feedback) { savedOrder = ids }
+    Task {
+      do { try await Watch.setSavedOrder(ids) } catch {
+        savedOrder = previous
+        toaster.show("Couldn't change the order")
+      }
+    }
   }
 
   private func reload() async {

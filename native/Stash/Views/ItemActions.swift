@@ -174,8 +174,16 @@ extension View {
 
   /// The same actions as the swipes, for a right-click or long-press.
   func itemMenu(_ item: LibraryItem, unseen: Bool = false, perform: @escaping (ItemAction, LibraryItem) -> Void) -> some View {
+    itemMenu(item, unseen: unseen, perform: perform) { EmptyView() }
+  }
+
+  /// The same menu with the page's own commands first, such as moving a Saved video.
+  func itemMenu<Extra: View>(_ item: LibraryItem, unseen: Bool = false, perform: @escaping (ItemAction, LibraryItem) -> Void,
+                             @ViewBuilder extra: () -> Extra) -> some View {
     let swipes = ItemAction.swipes(for: item, unseen: unseen)
+    let extra = extra()
     return contextMenu {
+      extra
       ForEach(swipes.leading + swipes.trailing, id: \.self) { action in
         Button(role: action == .delete ? .destructive : nil) { perform(action, item) } label: {
           Label(action.title(for: item), systemImage: action.systemImage)

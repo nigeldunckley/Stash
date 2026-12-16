@@ -186,6 +186,17 @@ enum Watch {
     watchFields()["order"] as? [String] ?? []
   }
 
+  /// Pins Saved videos to this order, synced with your other devices. Videos saved later
+  /// join the end.
+  @MainActor
+  static func setSavedOrder(_ ids: [String]) async throws {
+    _ = try await Personalization.update("watch") { current in
+      var watch = current as? [String: Any] ?? [:]
+      watch["order"] = ids
+      return watch
+    }
+  }
+
   /// Your collections, in their order.
   @MainActor
   static func collections() async throws -> [WatchCollection] {
