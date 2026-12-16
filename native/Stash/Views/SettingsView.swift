@@ -93,6 +93,8 @@ struct SettingsView: View {
       }
     }
 
+    BackupSettings()
+
     SettingsGroup("This device", footer: "A soft paper slip when you save and a drawer closing when you archive.") {
       #if os(iOS)
       SettingsRow("Appearance") {
