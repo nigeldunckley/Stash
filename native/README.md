@@ -43,6 +43,10 @@ waiting saves from the old group folder into the new one, and leaves the old fol
    your iPhone selected, so Xcode registers the App ID, App Group and profiles for both.
 3. Run. The app opens straight to your library.
 
+Builds run from Xcode sync with CloudKit's Development database; TestFlight and Developer ID builds
+use Production, which starts empty (deploy the schema in the CloudKit Console first). To move a
+library across, use Settings › Back Up in the old build and Restore in the new one.
+
 iPhone and iPad builds go out through TestFlight; the Mac app is exported with Developer ID,
 notarised and shared as a direct download. `Stash/PrivacyInfo.xcprivacy` is the privacy manifest.
 
