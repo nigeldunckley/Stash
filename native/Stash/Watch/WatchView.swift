@@ -442,6 +442,11 @@ struct WatchView: View {
 
   @ViewBuilder
   private var tools: some View {
+    if kind == .saved, let first = videos.first {
+      // Saved, in its order, as one queue: the first video opens with the rest as Up next.
+      Button { path.append(first) } label: { Label("Play all", systemImage: "play.fill") }
+        .help("Play your saved videos in order")
+    }
     if channel == nil {
       Button { withAnimation(StashMotion.feedback) { showingAdd.toggle() } } label: {
         Label("Add a video or channel", systemImage: showingAdd ? "xmark" : "plus")
