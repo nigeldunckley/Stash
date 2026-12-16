@@ -287,15 +287,16 @@ final class PlayerController: NSObject {
     }
   }
 
-  /// Watched most of the way: offer to archive it, never forced, with Undo after.
+  /// Watched most of the way: as Settings › Watch says, offer to archive it, archive it
+  /// straight away, or leave it in Saved. Archiving always comes with Undo.
   private static func offerArchive(_ item: LibraryItem) {
     let toaster = Toaster.shared
-    toaster.show("Watched", action: "Archive") {
+    let archive = {
       Task {
         do {
           try await Library.setArchived(item.id, true)
           Moments.shared.archivedOffList(item)
-          toaster.show("Archived", undo: {
+          toaster.show("Finished and archived", undo: {
             Task {
               do { try await Library.setArchived(item.id, false) }
               catch { toaster.show("Couldn't move this video back. Try again.") }
@@ -305,6 +306,13 @@ final class PlayerController: NSObject {
           toaster.show("Couldn't archive this video. Try again.")
         }
       }
+    }
+    // The setting is for videos you saved; one from your channels' feed is always offered.
+    let choice = item.isFeedItem ? "ask" : UserDefaults.standard.string(forKey: "watchOnFinish") ?? "ask"
+    switch choice {
+    case "keep": return
+    case "archive": archive()
+    default: toaster.show("Finished watching", action: "Archive") { archive() }
     }
   }
 

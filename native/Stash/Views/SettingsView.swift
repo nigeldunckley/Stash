@@ -13,6 +13,7 @@ struct SettingsView: View {
   @AppStorage("sounds") private var sounds = false
   @AppStorage("watchOnLeave") private var onLeave = "mini"
   @AppStorage("watchOnSwitch") private var onSwitch = "float"
+  @AppStorage("watchOnFinish") private var onFinish = "ask"
   #if os(iOS)
   @AppStorage("mobileAppearance") private var mobileAppearance = "system"
   #endif
@@ -214,8 +215,14 @@ struct SettingsView: View {
     .disabled(!shortsLoaded)
 
     SettingsGroup("Watch: when you leave a playing video") {
-      SettingsChoice("Keep playing in the mini player", detail: "It sits in the corner until you close it.", value: "mini", selection: $onLeave)
+      SettingsChoice("Keep playing in the mini player", detail: "It keeps playing on screen until you close it.", value: "mini", selection: $onLeave)
       SettingsChoice("Pause", detail: "Your place is saved for next time.", value: "pause", selection: $onLeave, divider: false)
+    }
+
+    SettingsGroup("Watch: when you finish a saved video") {
+      SettingsChoice("Ask me", detail: "A note offers to archive it, with Undo.", value: "ask", selection: $onFinish)
+      SettingsChoice("Archive it", detail: "It moves to the archive by itself, with Undo.", value: "archive", selection: $onFinish)
+      SettingsChoice("Keep it in Saved", detail: "Nothing moves; it shows as watched.", value: "keep", selection: $onFinish, divider: false)
     }
 
     #if os(macOS)
