@@ -30,6 +30,8 @@ final class PlayerController: NSObject {
   private(set) var duration: Double = 0
   private(set) var isPlaying = false
   private(set) var rate: Double = 1
+  /// Captions start off for every video; the player's menu turns them on.
+  private(set) var captionsOn = false
   /// What to play next, in order. The current video is skipped.
   var queue: [LibraryItem] = []
   /// Play the next video when one ends.
@@ -103,6 +105,7 @@ final class PlayerController: NSObject {
     playbackRequest = request
     item = next
     time = 0
+    captionsOn = false
     duration = Watch.duration(next) ?? 0
     isPlaying = false
     Task {
@@ -141,6 +144,12 @@ final class PlayerController: NSObject {
   }
 
   func skip(_ seconds: Double) { seek(to: time + seconds) }
+
+  /// YouTube's own controls are hidden, so captions are switched through its player API.
+  func setCaptions(_ on: Bool) {
+    captionsOn = on
+    command(on ? "loadModule" : "unloadModule", ["captions"])
+  }
 
   func setRate(_ value: Double) {
     command("setPlaybackRate", [value])

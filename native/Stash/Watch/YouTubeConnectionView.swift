@@ -99,7 +99,7 @@ struct YouTubeConnectionView: View {
         ? "Search for a channel by name or @handle below, or bring in the channels you subscribe to on YouTube."
         : "Paste a youtube.com/channel/… link below, or import a Google Takeout subscriptions file. Add a YouTube API key in Settings › YouTube to search by name or @handle."))
       importButtons
-      Text("Following here never changes YouTube. Captions are in the YouTube player.")
+      Text("Following here never changes YouTube. Captions are in the player’s speed menu.")
     }
     .font(.stSmall)
     .foregroundStyle(Color.stMuted)

@@ -298,23 +298,7 @@ struct PlayerScreen: View {
     }
     .help("Float above other apps (⌥⌘P)").accessibilityLabel("Float above other apps")
     #endif
-    Menu {
-      Picker("Speed", selection: Binding(get: { player.rate }, set: { player.setRate($0) })) {
-        ForEach(PlayerController.speeds, id: \.self) { speed in
-          Text(speed == 1 ? "Normal" : "\(speed.formatted())×").tag(speed)
-        }
-      }
-    } label: {
-      Text("\(player.rate.formatted())×")
-        .font(.stDetail).monospacedDigit()
-        .foregroundStyle(Color.stInk)
-        .padding(.horizontal, 10)
-        .frame(minWidth: target, minHeight: target)
-        .glassEffect(.regular.interactive(), in: .capsule)
-    }
-    .menuIndicator(.hidden).fixedSize()
-    .buttonStyle(.plain)
-    .help("Playback speed, remembered for this channel")
+    PlayerOptionsMenu(target: target)
   }
 
   /// A tab's name with how many it holds: "Up next · 3", "Chapters · 5".
@@ -384,13 +368,12 @@ struct PlayerScreen: View {
           .font(.stDetail).foregroundStyle(Color.stMuted)
       }
       .padding(.bottom, 6)
-      #else
+      #endif
       Toggle("Play the next video automatically", isOn: Binding(
         get: { player.autoplay }, set: { player.autoplay = $0 }
       ))
       .font(.ui(13))
       .padding(.bottom, 8)
-      #endif
       if player.upNext.isEmpty {
         Text("Nothing else in this list.")
           .font(.ui(13))
@@ -475,20 +458,31 @@ struct PlayerScreen: View {
       if chapters.isEmpty {
         Text("No chapters for this video.").font(.stSmall).foregroundStyle(Color.stMuted)
       }
-      ForEach(chapters, id: \.self) { chapter in
+      let playing = current.id == player.item?.id
+        ? chapters.lastIndex(where: { $0.start <= (scrubbingTime ?? player.time) }) : nil
+      ForEach(Array(chapters.enumerated()), id: \.element) { index, chapter in
+        let isCurrent = index == playing
         Button { player.seek(to: chapter.start) } label: {
           HStack(spacing: 10) {
             Text(Watch.timecode(chapter.start))
               .font(.stDetail)
-              .foregroundStyle(Color.stAccentText)
+              .foregroundStyle(isCurrent ? Color.stAccentText : Color.stMuted)
               .frame(width: 52, alignment: .leading)
-            Text(chapter.title).font(.ui(13)).foregroundStyle(Color.stInk)
+            Text(chapter.title)
+              .font(.ui(13, isCurrent ? .semibold : .regular))
+              .foregroundStyle(isCurrent ? Color.stAccentText : Color.stInk)
             Spacer()
+            if isCurrent {
+              Text("Now").font(.stDetail).foregroundStyle(Color.stAccentText)
+            }
           }
           .padding(.vertical, 6)
+          .padding(.horizontal, 8)
+          .background(isCurrent ? Color.stAccent.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
       }
     }
   }
@@ -497,13 +491,6 @@ struct PlayerScreen: View {
 
   private var about: some View {
     return VStack(alignment: .leading, spacing: 14) {
-      #if os(iOS)
-      Toggle("Play the next video automatically", isOn: Binding(
-        get: { player.autoplay }, set: { player.autoplay = $0 }
-      ))
-      .font(.ui(13))
-      #endif
-      Text("Captions are available through the YouTube player’s controls.").font(.stSmall).foregroundStyle(Color.stMuted)
       if let description = current.description, !description.isEmpty {
         Text(description)
           .font(.ui(13))
@@ -597,3 +584,36 @@ struct PlayerWebView: NSViewRepresentable {
   }
 }
 #endif
+
+/// Captions and speed. Its own view, so the player's clock ticking doesn't rebuild the menu
+/// while it's open (which swallowed taps on its items).
+private struct PlayerOptionsMenu: View {
+  let target: CGFloat
+  @Environment(PlayerController.self) private var player
+
+  var body: some View {
+    Menu {
+      Button { player.setCaptions(!player.captionsOn) } label: {
+        Label(player.captionsOn ? "Turn captions off" : "Turn captions on",
+              systemImage: player.captionsOn ? "captions.bubble.fill" : "captions.bubble")
+      }
+      Picker("Speed", selection: Binding(get: { player.rate }, set: { player.setRate($0) })) {
+        ForEach(PlayerController.speeds, id: \.self) { speed in
+          Text(speed == 1 ? "Normal" : "\(speed.formatted())×").tag(speed)
+        }
+      }
+    } label: {
+      Text("\(player.rate.formatted())×")
+        .font(.stDetail).monospacedDigit()
+        .foregroundStyle(Color.stInk)
+        .padding(.horizontal, 10)
+        .frame(minWidth: target, minHeight: target)
+        .glassEffect(.regular.interactive(), in: .capsule)
+    }
+    .menuIndicator(.hidden).fixedSize()
+    .buttonStyle(.plain)
+    .help("Captions, and playback speed (remembered for this channel)")
+    .accessibilityLabel("Captions and speed")
+    .accessibilityValue("\(player.rate.formatted())×\(player.captionsOn ? ", captions on" : "")")
+  }
+}
