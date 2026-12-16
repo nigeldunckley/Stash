@@ -85,19 +85,19 @@ final class ArticleExtractor: NSObject {
     return try await readLoadedPage(fallbackURL: baseURL)
   }
 
+  /// Waits for the web view to finish, fail, or run out of time. The timeout ends the wait itself
+  /// by resuming the continuation: a task group racing a sleep against it would hang for good,
+  /// because the group waits for the continuation's task, which nothing would ever resume.
   private func waitForLoad() async throws {
-    try await withThrowingTaskGroup(of: Void.self) { group in
-      group.addTask { @MainActor in
-        try await withCheckedThrowingContinuation { self.finished = $0 }
-      }
-      group.addTask {
-        try await Task.sleep(for: .seconds(Self.timeout))
-        throw ExtractionError.timedOut
-      }
-      defer { group.cancelAll() }
-      try await group.next()
+    let timer = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(Self.timeout))
+      guard !Task.isCancelled else { return }
+      self?.complete(.failure(ExtractionError.timedOut))
     }
-    finished = nil
+    defer { timer.cancel() }
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+      finished = continuation
+    }
   }
 
   private func complete(_ result: Result<Void, Error>) {
