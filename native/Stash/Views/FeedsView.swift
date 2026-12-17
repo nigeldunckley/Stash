@@ -2,9 +2,15 @@ import SwiftUI
 
 /// New posts from the feeds you follow, newest first.
 struct FeedsView: View {
+  #if os(macOS)
+  /// The one feed to show, picked in the sidebar; nil shows them all.
+  var feed: Subscription?
+  private var source: Subscription? { feed }
+  #else
+  @State private var source: Subscription?
+  #endif
   @State private var list = ItemList()
   @State private var subscriptions: [Subscription] = []
-  @State private var source: Subscription?
   @AppStorage("feedsShowAll") private var showAll = false
   @State private var sorting = false
   @State private var markTask: Task<Void, Never>?
@@ -48,11 +54,7 @@ struct FeedsView: View {
       groupsByDay: true,
       wire: wire,
       live: true,
-      folio: FolioContent(
-        items: [FolioContent.today, "\(FolioData.shared.feeds) \(FolioData.shared.feeds == 1 ? "FEED" : "FEEDS")"],
-        checked: true,
-        right: showAll ? nil : list.total.map { "\($0) UNSEEN" }
-      )
+      folio: folio
     ) {
       #if os(iOS)
       // One filter button in the toolbar, as Mail has: what to show, and from which feed.
@@ -76,22 +78,6 @@ struct FeedsView: View {
       }
       #else
       StashSegmented(selection: $showAll, [.init("Unseen", false), .init("All", true)])
-
-      Menu {
-        Picker("Source", selection: $source) {
-          Text("All feeds").tag(Subscription?.none)
-          ForEach(subscriptions.filter { !$0.isYouTube }) { subscription in
-            Text(subscription.name).tag(Optional(subscription))
-          }
-        }
-        .pickerStyle(.inline)
-      } label: {
-        Label(source?.name ?? "All feeds", systemImage: "line.3.horizontal.decrease")
-      }
-      .menuStyle(.button)
-      .buttonStyle(.text)
-      .fixedSize()
-      .help("Choose a feed")
       #endif
       Menu {
         Picker("Layout", selection: $wire) {
@@ -132,9 +118,19 @@ struct FeedsView: View {
       Text("Paste a website or its feed. Stash finds the feed and checks it for new posts.")
     }
     #endif
-    .pageBack(["Feeds"], enabled: source != nil) { source = nil }
     .task(id: LibraryChanges.shared.revision) { subscriptions = (try? await Library.subscriptions()) ?? subscriptions }
     .sortSheet(isPresented: $sorting, scope: scope) { Task { await list.reload(query) } }
+  }
+
+  /// The mono line above the title. How many feeds there are is left off one feed's own page.
+  private var folio: FolioContent {
+    let count = "\(FolioData.shared.feeds) \(FolioData.shared.feeds == 1 ? "FEED" : "FEEDS")"
+    #if os(macOS)
+    let items = feed == nil ? [FolioContent.today, count] : [FolioContent.today]
+    #else
+    let items = [FolioContent.today, count]
+    #endif
+    return FolioContent(items: items, checked: true, right: showAll ? nil : list.total.map { "\($0) UNSEEN" })
   }
 
   private func name(for item: LibraryItem) -> String? {
@@ -164,9 +160,14 @@ struct FeedsView: View {
   private func unfollow(_ target: Subscription) {
     do {
       try Feeds.unfollow(target.id)
+      #if os(macOS)
+      // This page goes with the feed, so the window says so.
+      Toaster.shared.show("Unfollowed \(target.name)")
+      #else
       source = nil
       subscriptions.removeAll { $0.id == target.id }
       toaster.show("Unfollowed \(target.name)")
+      #endif
     } catch {
       toaster.show("Couldn't unfollow \(target.name). Try again.")
     }

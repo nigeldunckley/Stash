@@ -25,8 +25,12 @@ struct MacShell: View {
       }
     )
   }
-  @State private var feedsCount: Int?
-  @State private var channelsCount: Int?
+  /// The feeds and channels you follow, kept up to date by `loadCounts`, and what's new from them.
+  @State private var subscriptions: [Subscription]?
+  /// Read straight from the library until then: the sidebar's folding rows need them from the
+  /// start, as AppKit warns about rows that gain their contents while they're being laid out.
+  private var following: [Subscription] { subscriptions ?? Library.following() }
+  @State private var unseen = Library.Unseen()
   @State private var discoverCount: Int?
   /// The Add sheet, with what was pasted or dropped to start it off.
   @State private var adding: AddRequest?
@@ -57,8 +61,8 @@ struct MacShell: View {
       MacSidebar(
         section: $section,
         collections: collections,
-        feedsCount: feedsCount,
-        channelsCount: channelsCount,
+        subscriptions: following,
+        unseen: unseen,
         discoverCount: discoverCount
       )
     } detail: {
@@ -136,12 +140,24 @@ struct MacShell: View {
     }
     .onChange(of: collections) { _, current in
       // A collection that's gone shouldn't linger as a hidden page.
-      let gone: (AppSection) -> Bool = { page in
+      forget { page in
         if case .collection(let id) = page { return !current.contains { $0.id == id } }
         return false
       }
-      visited.removeAll(where: gone)
-      navigator.forget(where: gone)
+    }
+    .onChange(of: subscriptions) { _, current in
+      // Nor should a feed or channel you've unfollowed, which leaves you on the page for them all.
+      guard let current else { return }
+      let gone: (AppSection) -> Bool = { page in
+        switch page {
+        case .feed(let id), .channel(let id): return !current.contains { $0.id == id }
+        default: return false
+        }
+      }
+      if gone(section) {
+        if case .feed = section { section = .feeds } else { section = .channels }
+      }
+      forget(gone)
     }
     .task(id: section) { await loadCounts() }
     .onChange(of: LibraryChanges.shared.revision) { _, _ in Task { await loadCounts() } }
@@ -165,12 +181,16 @@ struct MacShell: View {
     case .savedVideos: return "Saved videos"
     case .settings: return "Settings"
     case .collection(let id): return collections.first(where: { $0.id == id })?.name ?? "Latest videos"
+    case .feed(let id): return subscription(id)?.name ?? "Feeds"
+    case .channel(let id): return subscription(id)?.name ?? "Latest videos"
     }
   }
 
+  private func subscription(_ id: String) -> Subscription? { following.first { $0.id == id } }
+
   private func isWatchPage(_ page: AppSection) -> Bool {
     switch page {
-    case .channels, .watch, .savedVideos, .collection: return true
+    case .channels, .watch, .savedVideos, .collection, .channel: return true
     default: return false
     }
   }
@@ -196,10 +216,14 @@ struct MacShell: View {
       } else {
         WatchView(kind: .channels)
       }
+    case .feed(let id):
+      // Blank only for the moment between unfollowing it and moving to Feeds.
+      if let feed = subscription(id) { FeedsView(feed: feed) } else { Color.stPage }
+    case .channel(let id):
+      if let channel = subscription(id) { WatchView(kind: .channel(channel)) } else { Color.stPage }
     case .settings: SettingsView()
     }
   }
-
 
   /// Back and Forward, and Add, in the window's toolbar.
   @ToolbarContentBuilder
@@ -373,14 +397,17 @@ struct MacShell: View {
     if visited.count > Self.keepAlive { visited.removeFirst(visited.count - Self.keepAlive) }
   }
 
-  /// The Feeds and Channels badges and Discover's "new" count.
+  /// Drops pages for things that no longer exist, from those kept alive and from Back and Forward.
+  private func forget(_ gone: (AppSection) -> Bool) {
+    visited.removeAll(where: gone)
+    navigator.forget(where: gone)
+  }
+
+  /// The feeds and channels you follow, what's new from each, and Discover's "new" count.
   private func loadCounts() async {
-    async let articles = try? Library.search("in:following use:folders -type:video -is:seen", first: 1).pageInfo.totalCount
-    async let videos = try? Library.search("in:following use:folders type:video -is:seen", first: 1).pageInfo.totalCount
-    async let suggestions = try? Discover.newCount()
-    if let articles = await articles { feedsCount = articles }
-    channelsCount = await videos
-    discoverCount = await suggestions
+    if let current = try? await Library.subscriptions() { subscriptions = current }
+    unseen = Library.unseen()
+    discoverCount = try? await Discover.newCount()
   }
 }
 

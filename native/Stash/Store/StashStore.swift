@@ -188,6 +188,12 @@ final class StashStore {
     (try? context.fetch(FetchDescriptor<StoredItem>())) ?? []
   }
 
+  /// Posts and videos from what you follow that haven't been seen, archived and deleted ones included.
+  func unseenItems() -> [StoredItem] {
+    let unseen = #Predicate<StoredItem> { $0.folder == "following" && $0.seenAt == nil }
+    return (try? context.fetch(FetchDescriptor(predicate: unseen))) ?? []
+  }
+
   func highlight(_ id: String) -> StoredHighlight? {
     var descriptor = FetchDescriptor<StoredHighlight>(predicate: #Predicate { $0.id == id })
     descriptor.fetchLimit = 1

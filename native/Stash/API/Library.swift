@@ -33,12 +33,39 @@ enum Library {
 
   /// The feeds and channels you follow, by name.
   @MainActor
-  static func subscriptions() async throws -> [Subscription] {
+  static func subscriptions() async throws -> [Subscription] { following() }
+
+  /// The same, for a view that needs them the first time it's drawn.
+  @MainActor
+  static func following() -> [Subscription] {
     var seen = Set<String>()
     return StashStore.shared.subscriptions()
       .filter { $0.status == "ACTIVE" && seen.insert($0.id).inserted }
       .map(\.subscription)
       .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+  }
+
+  /// What's new in Feeds and Watch: the totals, and each feed's or channel's own count.
+  struct Unseen: Equatable {
+    var articles = 0
+    var videos = 0
+    /// Keyed by `Subscription.searchKey`.
+    var bySource: [String: Int] = [:]
+  }
+
+  /// Counts everything new in one pass over the items you haven't seen, rather than with a
+  /// search for each feed.
+  @MainActor
+  static func unseen() -> Unseen {
+    let query = LibraryQuery.parse("in:following use:folders -is:seen")
+    let hideShorts = hidesShorts()
+    var counted = Set<String>()
+    return StashStore.shared.unseenItems().reduce(into: Unseen()) { result, item in
+      let record = item.record(channelCollections: [:])
+      guard query.matches(record, hideShorts: hideShorts), counted.insert(record.id).inserted else { return }
+      if record.kind.lowercased() == "video" { result.videos += 1 } else { result.articles += 1 }
+      if let source = record.subscriptionKey { result.bySource[source, default: 0] += 1 }
+    }
   }
 
   static func viewer() async throws -> Viewer { .local }

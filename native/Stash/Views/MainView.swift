@@ -5,6 +5,8 @@ enum AppSection: Hashable {
   /// The Search tab on iPhone and iPad.
   case search
   case collection(String)
+  /// Mac only: one feed or YouTube channel you follow, from the sidebar.
+  case feed(String), channel(String)
   /// iPhone only: Read and Watch, each with a row of pages along the top.
   case read, watch
 
@@ -26,6 +28,8 @@ enum AppSection: Hashable {
     case .read: return "read"
     case .watch: return "watch"
     case .collection(let id): return "collection:\(id)"
+    case .feed(let id): return "feed:\(id)"
+    case .channel(let id): return "channel:\(id)"
     }
   }
 
@@ -45,6 +49,10 @@ enum AppSection: Hashable {
     case "read": self = .read
     case "watch": self = .watch
     case let other where other.hasPrefix("collection:"): self = .collection(String(other.dropFirst(11)))
+    #if os(macOS)
+    case let other where other.hasPrefix("feed:"): self = .feed(String(other.dropFirst(5)))
+    case let other where other.hasPrefix("channel:"): self = .channel(String(other.dropFirst(8)))
+    #endif
     default: self = .home
     }
   }

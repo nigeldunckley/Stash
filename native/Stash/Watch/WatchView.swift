@@ -6,6 +6,8 @@ struct WatchView: View {
   enum Kind: Hashable {
     case channels
     case collection(WatchCollection)
+    /// One channel as a page of its own, from the Mac's sidebar.
+    case channel(Subscription)
     case saved
   }
 
@@ -15,7 +17,8 @@ struct WatchView: View {
   @State private var subscriptions: [Subscription] = []
   @State private var collections: [WatchCollection] = []
   @State private var savedOrder: [String] = []
-  @State private var channel: Subscription?
+  /// The channel you've narrowed the page to.
+  @State private var picked: Subscription?
   @State private var collection: WatchCollection?
   @State private var toaster = Toaster()
   @AppStorage("watchShowAll") private var showAll = false
@@ -60,6 +63,17 @@ struct WatchView: View {
     return false
   }
 
+  /// The channel the page shows: its own, or the one you've narrowed it to.
+  private var channel: Subscription? {
+    if case .channel(let fixed) = kind { return subscriptions.first { $0.id == fixed.id } ?? fixed }
+    return picked
+  }
+
+  private var isChannelPage: Bool {
+    if case .channel = kind { return true }
+    return false
+  }
+
   private var activeCollection: WatchCollection? {
     if case .collection(let fixed) = kind { return fixed }
     return collection
@@ -69,7 +83,7 @@ struct WatchView: View {
     switch kind {
     case .saved:
       return "in:inbox use:folders type:video sort:saved-asc"
-    case .channels, .collection:
+    case .channels, .collection, .channel:
       return [
         "in:following use:folders type:video",
         channel.map { "subscription:\(searchValue($0.searchKey))" } ?? "",
@@ -87,6 +101,7 @@ struct WatchView: View {
     case .saved: return "Saved videos"
     case .collection(let fixed): return channel?.name ?? fixed.name
     case .channels: return channel?.name ?? collection?.name ?? "Latest"
+    case .channel(let fixed): return channel?.name ?? fixed.name
     }
   }
 
@@ -132,7 +147,7 @@ struct WatchView: View {
       #endif
       .pageTop {
         path = NavigationPath()
-        channel = nil
+        picked = nil
         collection = nil
       }
       .navigationDestination(for: LibraryItem.self) { item in
@@ -142,7 +157,7 @@ struct WatchView: View {
       }
       .navigationDestination(for: Route.self) { _ in
         AllChannelsView { picked in
-          channel = picked
+          self.picked = picked
           path = NavigationPath()
         }
         .pageBack([title])
@@ -305,7 +320,7 @@ struct WatchView: View {
         ChannelStrip(
           channels: channels,
           unseen: unseenByChannel,
-          onPick: { channel = $0 },
+          onPick: { picked = $0 },
           onAll: { path.append(Route.allChannels) }
         )
       }
@@ -408,7 +423,7 @@ struct WatchView: View {
   private var above: [String] {
     let top: String
     switch kind {
-    case .saved: return []
+    case .saved, .channel: return []
     case .collection(let fixed): top = fixed.name
     case .channels: top = "Latest"
     }
@@ -422,7 +437,7 @@ struct WatchView: View {
 
   /// Back out of a channel, then out of a collection.
   private func goUp() {
-    if channel != nil { channel = nil } else { collection = nil }
+    if picked != nil { picked = nil } else { collection = nil }
   }
 
   /// "12 new", "40 videos" or "8 saved" beside the title.
@@ -477,15 +492,17 @@ struct WatchView: View {
       #if os(macOS)
       StashSegmented(selection: $length, LengthFilter.allCases.map { StashSegmented<LengthFilter>.Option($0.title, $0) })
       StashSegmented(selection: $showAll, [.init("New", false), .init("All", true)])
-      Menu {
-        channelPickers(inline: true)
-      } label: {
-        Label(channel?.name ?? collection?.name ?? "All channels", systemImage: "line.3.horizontal.decrease")
+      if !isChannelPage {
+        Menu {
+          channelPickers(inline: true)
+        } label: {
+          Label(channel?.name ?? collection?.name ?? "All channels", systemImage: "line.3.horizontal.decrease")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.text)
+        .fixedSize()
+        .help("Choose a channel or collection")
       }
-      .menuStyle(.button)
-      .buttonStyle(.text)
-      .fixedSize()
-      .help("Choose a channel or collection")
       #else
       // One filter button in the toolbar, as Mail has: what to show, how long, and from where.
       Menu {
@@ -516,10 +533,10 @@ struct WatchView: View {
   @ViewBuilder
   private func channelPickers(inline: Bool) -> some View {
     if inline {
-      Picker("Channel", selection: $channel) { channelOptions }
+      Picker("Channel", selection: $picked) { channelOptions }
         .pickerStyle(.inline)
     } else {
-      Picker(selection: $channel) { channelOptions } label: {
+      Picker(selection: $picked) { channelOptions } label: {
         Label(channel?.name ?? "All channels", systemImage: "person.crop.square")
       }
       .pickerStyle(.menu)
@@ -710,10 +727,9 @@ struct WatchView: View {
   private func loadExtras() async {
     if kind == .saved { savedOrder = await Watch.savedOrder() }
     if subscriptions.isEmpty { subscriptions = (try? await Library.subscriptions()) ?? [] }
-    if case .channels = kind {
-      if collections.isEmpty { collections = (try? await Watch.collections()) ?? [] }
-      await loadFront()
-    }
+    // A channel's header names its collection and offers the others.
+    if kind != .saved, collections.isEmpty { collections = (try? await Watch.collections()) ?? [] }
+    if case .channels = kind { await loadFront() }
   }
 
   #if os(macOS)
@@ -722,6 +738,7 @@ struct WatchView: View {
     guard let current = try? await Library.subscriptions() else { return }
     let before = channels
     subscriptions = current
+    collections = (try? await Watch.collections()) ?? collections
     if channels != before, case .channels = kind { await loadFront() }
   }
   #endif
@@ -763,7 +780,7 @@ struct WatchView: View {
       do {
         try await Watch.updateChannel(target.id, collectionId: collectionId, hideShortVideos: hideShortVideos)
         subscriptions = (try? await Library.subscriptions()) ?? subscriptions
-        channel = subscriptions.first { $0.id == target.id }
+        if picked != nil { picked = subscriptions.first { $0.id == target.id } }
         await list.reload(query)
       } catch {
         toaster.show("Couldn't change \(target.name)")
@@ -775,9 +792,10 @@ struct WatchView: View {
     Task {
       do {
         try await Watch.unfollow(target)
-        channel = nil
+        picked = nil
         subscriptions.removeAll { $0.id == target.id }
-        toaster.show("Unfollowed \(target.name)")
+        // A channel's own page goes with it, so the window says so.
+        (isChannelPage ? Toaster.shared : toaster).show("Unfollowed \(target.name)")
       } catch {
         toaster.show("Couldn't unfollow \(target.name)")
       }

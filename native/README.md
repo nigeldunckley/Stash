@@ -70,7 +70,9 @@ notarised and shared as a direct download. `Stash/PrivacyInfo.xcprivacy` is the 
   actions. On Mac, the list and reader share a resizable split once the content area reaches
   800 points. Drag the divider or use its accessibility adjustment. Smaller windows show
   the list or reader individually. Focus hides the list and sidebar without reloading the page.
-- **Feeds** keeps Unseen/All and the source filter visible. More contains Cards/Wire,
+- **The Mac's sidebar** lists each feed under Feeds and each YouTube channel under Channels, with
+  what's new in each. Choosing one opens a page of its own.
+- **Feeds** keeps Unseen/All visible, and on iPhone and iPad the choice of feed. More contains Cards/Wire,
   Sort through feeds and Mark all seen. Mark all seen waits five seconds before sending,
   so Undo cancels it during that interval; there's no bulk way to make posts unseen again.
 - **Discover** shows new suggestions first. Expired trials are grouped below them, with
