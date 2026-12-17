@@ -98,6 +98,19 @@ enum Feeds {
     LibraryChanges.shared.publish()
   }
 
+  /// The website a feed or channel belongs to, or the front page of wherever its feed lives.
+  @MainActor
+  static func website(of subscription: Subscription) -> URL? {
+    let feed = subscription.url.flatMap(URL.init(string:))
+    if let channel = feed.flatMap(YouTubeChannel.channelID) { return URL(string: YouTubeChannel.pageURL(channel)) }
+    if let site = StashStore.shared.subscription(subscription.id)?.siteURL.flatMap(URL.init(string:)),
+       ["http", "https"].contains(site.scheme?.lowercased() ?? ""), site.host() != nil {
+      return site
+    }
+    guard let feed, ["http", "https"].contains(feed.scheme?.lowercased() ?? ""), let host = feed.host() else { return nil }
+    return URL(string: "https://\(host)")
+  }
+
   /// A post unfollowing takes away: still in Following, never seen, opened, archived or
   /// highlighted.
   static func removable(_ item: StoredItem) -> Bool {

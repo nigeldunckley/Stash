@@ -71,7 +71,8 @@ notarised and shared as a direct download. `Stash/PrivacyInfo.xcprivacy` is the 
   800 points. Drag the divider or use its accessibility adjustment. Smaller windows show
   the list or reader individually. Focus hides the list and sidebar without reloading the page.
 - **The Mac's sidebar** lists each feed under Feeds and each YouTube channel under Channels, with
-  what's new in each. Choosing one opens a page of its own.
+  what's new in each. Choosing one opens a page of its own; right-click it to mark everything
+  read, open its website, copy its address, move a channel to a collection, or unfollow.
 - **Feeds** keeps Unseen/All visible, and on iPhone and iPad the choice of feed. More contains Cards/Wire,
   Sort through feeds and Mark all seen. Mark all seen waits five seconds before sending,
   so Undo cancels it during that interval; there's no bulk way to make posts unseen again.

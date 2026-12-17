@@ -16,6 +16,9 @@ struct MacSidebar: View {
   let discoverCount: Int?
 
   @Environment(EditionModel.self) private var edition
+  @Environment(\.openURL) private var openURL
+  /// The feed or channel being asked about before it's unfollowed.
+  @State private var unfollowing: Subscription?
   @AppStorage("sidebarReadOpen") private var readOpen = true
   @AppStorage("sidebarWatchOpen") private var watchOpen = true
   @AppStorage("sidebarFeedsOpen") private var feedsOpen = true
@@ -80,6 +83,18 @@ struct MacSidebar: View {
       }
     }
     .listStyle(.sidebar)
+    .confirmationDialog(
+      "Unfollow \(unfollowing?.name ?? "this feed")?",
+      isPresented: Binding(get: { unfollowing != nil }, set: { if !$0 { unfollowing = nil } }),
+      titleVisibility: .visible,
+      presenting: unfollowing
+    ) { subscription in
+      Button("Unfollow", role: .destructive) { unfollow(subscription) }
+    } message: { subscription in
+      Text(subscription.isYouTube
+        ? "Its videos leave Latest. Videos you saved stay."
+        : "Its new posts leave Feeds. Posts you've opened or saved stay.")
+    }
     .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
     .safeAreaInset(edge: .bottom, spacing: 0) {
       SettingsLink {
@@ -108,7 +123,61 @@ struct MacSidebar: View {
     }
     .badge(count(unseen.bySource[subscription.searchKey]))
     .help(subscription.name)
+    .contextMenu { sourceMenu(subscription) }
     .tag(target)
+  }
+
+  /// What a right-click on a feed or channel offers.
+  @ViewBuilder
+  private func sourceMenu(_ subscription: Subscription) -> some View {
+    let new = unseen.bySource[subscription.searchKey] ?? 0
+    Button("Mark All as Read", systemImage: "checkmark") { markAllSeen(subscription, count: new) }
+      .disabled(new == 0)
+    if let address = subscription.url.flatMap(URL.init(string:)) {
+      // Looked up on the click, as the menu is made for every row before it's opened.
+      Button("Open Website", systemImage: "safari") {
+        if let site = Feeds.website(of: subscription) { openURL(site) }
+      }
+      Button("Copy Feed Address", systemImage: "link") { copyLink(address) }
+    }
+    if subscription.isYouTube, !collections.isEmpty {
+      Picker("Move to Collection", systemImage: "square.stack", selection: Binding(
+        get: { subscription.collectionId ?? "" },
+        set: { move(subscription, to: $0) }
+      )) {
+        Text("None").tag("")
+        ForEach(collections) { Text($0.name).tag($0.id) }
+      }
+      .pickerStyle(.menu)
+    }
+    Divider()
+    Button("Unfollow…", systemImage: "minus.circle", role: .destructive) { unfollowing = subscription }
+  }
+
+  /// Waits a few seconds first, so it can be undone, as Feeds' own Mark all seen does.
+  private func markAllSeen(_ subscription: Subscription, count: Int) {
+    let kind = subscription.isYouTube ? "type:video" : "-type:video"
+    _ = SeenActions.stage(
+      query: "in:following use:folders \(kind) subscription:\(searchValue(subscription.searchKey)) -is:seen",
+      count: count, toaster: .shared) {}
+  }
+
+  /// An empty id takes the channel out of its collection.
+  private func move(_ channel: Subscription, to collectionId: String) {
+    Task {
+      do { try await Watch.updateChannel(channel.id, collectionId: collectionId) } catch {
+        Toaster.shared.show("Couldn't move \(channel.name)")
+      }
+    }
+  }
+
+  private func unfollow(_ subscription: Subscription) {
+    do {
+      try Feeds.unfollow(subscription.id)
+      Toaster.shared.show("Unfollowed \(subscription.name)")
+    } catch {
+      Toaster.shared.show("Couldn't unfollow \(subscription.name). Try again.")
+    }
   }
 
   /// A section's name, with a + that opens the Add sheet.
