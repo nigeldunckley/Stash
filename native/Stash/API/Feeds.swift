@@ -13,9 +13,15 @@ enum Feeds {
       let feed = YouTubeChannel.feedURL(channel)
       return try await add(feedURL: feed, name: "YouTube channel \(channel.suffix(6))", siteURL: url.absoluteString, icon: nil)
     }
-    let found = try await find(url)
-    return try await add(
-      feedURL: found.feedURL.absoluteString, name: found.feed.title ?? found.feedURL.host() ?? found.feedURL.absoluteString,
+    return try await follow(find(url))
+  }
+
+  /// Follows a feed that's already been found. Answers its name.
+  @MainActor
+  @discardableResult
+  static func follow(_ found: Found) async throws -> String {
+    try await add(
+      feedURL: found.feedURL.absoluteString, name: found.name,
       siteURL: (found.feed.siteURL ?? found.page)?.absoluteString, icon: found.icon?.absoluteString)
   }
 
@@ -24,6 +30,14 @@ enum Feeds {
     var feed: ParsedFeed
     var page: URL?
     var icon: URL?
+    var name: String { feed.title ?? feedURL.host() ?? feedURL.absoluteString }
+  }
+
+  /// Whether a feed or channel is followed already.
+  @MainActor
+  static func isFollowing(_ feedURL: String) -> Bool {
+    let id = StableID.subscription(feedURL: feedURL)
+    return StashStore.shared.subscriptions().contains { $0.status == "ACTIVE" && ($0.id == id || $0.url == feedURL) }
   }
 
   /// Finds the feed for an address, which may be the feed itself or a page that names it.

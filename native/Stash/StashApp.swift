@@ -107,7 +107,7 @@ struct StashApp: App {
       }
       #endif
       CommandGroup(replacing: .newItem) {
-        Button("Save a Link…") { NotificationCenter.default.post(name: .stashCapture, object: nil) }
+        Button("Add to Stash…") { NotificationCenter.default.post(name: .stashCapture, object: nil) }
           .keyboardShortcut("n", modifiers: .command)
       }
       CommandGroup(after: .windowArrangement) {

@@ -7,6 +7,7 @@ private func check(_ value: Bool, _ message: String) throws { if !value { throw 
 @main struct YouTubeRegression {
   static func main() throws {
     try references()
+    try inputs()
     try takeout()
     try resources()
     try failures()
@@ -26,6 +27,18 @@ private func check(_ value: Bool, _ message: String) throws { if !value { throw 
     try check(YouTubeChannel.reference("https://example.com/@mkbhd") == nil, "not YouTube")
     try check(YouTubeChannel.reference("@ab") == nil, "handles are at least three characters")
     try check(YouTubeChannel.feedURL(id) == "https://www.youtube.com/feeds/videos.xml?channel_id=\(id)", "feed address")
+  }
+
+  static func inputs() throws {
+    try check(AddInput(" https://youtu.be/dQw4w9WgXcQ?t=3 ") == .video("https://youtu.be/dQw4w9WgXcQ?t=3"), "video link")
+    try check(AddInput("youtube.com/shorts/abcdefghijk") == .video("https://youtube.com/shorts/abcdefghijk"), "Short without https")
+    try check(AddInput("@mkbhd") == .channel("@mkbhd"), "handle")
+    try check(AddInput("youtube.com/@mkbhd/videos") == .channel("youtube.com/@mkbhd/videos"), "channel link")
+    try check(AddInput("example.com/story") == .page("https://example.com/story"), "web link")
+    try check(AddInput("https://www.youtube.com/playlist?list=PL1") == .page("https://www.youtube.com/playlist?list=PL1"), "a playlist is a page")
+    try check(AddInput("veritasium") == .words("veritasium"), "a name")
+    try check(AddInput("node.js talks") == .words("node.js talks"), "words with a dot")
+    try check(AddInput("https://") == .empty && AddInput("https://exa") == .empty && AddInput(" a ") == .empty, "not ready yet")
   }
 
   static func takeout() throws {

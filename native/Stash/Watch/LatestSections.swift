@@ -129,7 +129,7 @@ struct ChannelStrip: View {
   }
 }
 
-/// Every channel you follow, grouped by collection, with the add box to follow more. Drag a
+/// Every channel you follow, grouped by collection, with a way to follow more. Drag a
 /// channel onto a collection to file it there, or by a collection's handle to change the order.
 struct AllChannelsView: View {
   let onPick: (Subscription) -> Void
@@ -222,11 +222,17 @@ struct AllChannelsView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 26) {
         YouTubeConnectionView { Task { await load() } }
+        #if os(iOS)
         WatchAddBox { Task { await load() } }
+        #endif
         if !loaded {
           SkeletonCards(count: 8, minWidth: 220, height: 68)
         } else if channels.isEmpty {
+          #if os(iOS)
           EmptyBox(title: "No channels yet", message: "Paste a channel link or search for one above to follow it.", systemImage: "play.rectangle", boxed: false)
+          #else
+          EmptyBox(title: "No channels yet", message: "Paste a channel's link, or search for one by name, to follow it.", systemImage: "play.rectangle", boxed: false) { addButton }
+          #endif
         } else {
           Text(intro)
             .font(.stSmall)
@@ -249,7 +255,11 @@ struct AllChannelsView: View {
       finishDrag(commit: true)
       return carried
     } isTargeted: { track(Self.page, $0) }
-    .stashPage("All channels", detail: loaded ? (channels.count == 1 ? "1 channel" : "\(channels.count) channels") : nil)
+    .stashPage("All channels", detail: loaded ? (channels.count == 1 ? "1 channel" : "\(channels.count) channels") : nil) {
+      #if os(macOS)
+      addButton.help("Paste a channel link, or search YouTube (⌘N)")
+      #endif
+    }
     .toasts(toaster)
     .sheet(item: $sheet) { purpose in
       CollectionSheet(purpose) { name, color in save(purpose, name: name, color: color) }
@@ -264,7 +274,22 @@ struct AllChannelsView: View {
       Text("Its channels move to Not in a collection. Their videos stay.")
     }
     .task { await load() }
+    #if os(macOS)
+    // A channel followed in the Add sheet shows up here, but never mid-drag.
+    .onChange(of: LibraryChanges.shared.revision) { _, _ in
+      if dragging == nil && hovered.isEmpty { Task { await load() } }
+    }
+    #endif
   }
+
+  #if os(macOS)
+  /// Opens the window's Add sheet.
+  private var addButton: some View {
+    Button { NotificationCenter.default.post(name: .stashCapture, object: nil) } label: {
+      Label("Add a channel", systemImage: "plus")
+    }
+  }
+  #endif
 
   // MARK: Sections
 

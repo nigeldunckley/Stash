@@ -1,7 +1,55 @@
 import SwiftUI
 
-/// Watch's add box, as on the web: paste a video link to save it, paste a channel link or
-/// @handle to follow it, or type a name to search YouTube for channels.
+/// One thing you can add: its picture, what it is, and a button (or what became of it).
+struct AddResultRow<Trailing: View>: View {
+  var icon: URL?
+  /// A symbol in place of the picture.
+  var systemImage: String?
+  let title: String
+  var detail = ""
+  var detailLines = 1
+  @ViewBuilder let trailing: () -> Trailing
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Group {
+        if let systemImage {
+          Image(systemName: systemImage)
+            .font(.ui(16))
+            .foregroundStyle(Color.stMuted)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.stSunken)
+        } else {
+          FadeImage(url: icon)
+        }
+      }
+      .frame(width: 36, height: 36)
+      .clipShape(Circle())
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+          .font(.ui(14, .medium))
+          .foregroundStyle(Color.stInk)
+          .lineLimit(1)
+        if !detail.isEmpty {
+          Text(detail)
+            .font(.mono(11))
+            .foregroundStyle(Color.stMuted)
+            .lineLimit(detailLines)
+        }
+      }
+      Spacer(minLength: 8)
+      trailing()
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 10)
+    .background(Color.stSurface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+    .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).strokeBorder(Color.stLine, lineWidth: 1))
+  }
+}
+
+#if os(iOS)
+/// Watch's add box on iPhone and iPad (the Mac has AddSheet): paste a video link to save it,
+/// paste a channel link or @handle to follow it, or type a name to search YouTube for channels.
 struct WatchAddBox: View {
   /// Called after a video is saved or a channel followed, so the page can refresh.
   var onAdded: () -> Void = {}
@@ -40,7 +88,7 @@ struct WatchAddBox: View {
       SkeletonRows(count: 1)
     case .video(let url, let channel):
       VStack(spacing: 8) {
-        resultRow(icon: nil, systemImage: "play.rectangle", title: "Save this video", detail: "It goes in Watch › Saved") {
+        AddResultRow(systemImage: "play.rectangle", title: "Save this video", detail: "It goes in Watch › Saved") {
           action("Save", id: url, done: "Saved") { save(url) }
         }
         if let channel { channelRow(channel) }
@@ -58,9 +106,8 @@ struct WatchAddBox: View {
   }
 
   private func channelRow(_ channel: ChannelMatch) -> some View {
-    resultRow(
+    AddResultRow(
       icon: channel.avatar.flatMap(URL.init(string:)),
-      systemImage: nil,
       title: channel.title,
       detail: [channel.handle, channel.subscribers].compactMap { $0 }.joined(separator: " · ")
     ) {
@@ -72,45 +119,6 @@ struct WatchAddBox: View {
         action("Follow", id: channel.feedUrl, done: "Following") { follow(channel) }
       }
     }
-  }
-
-  private func resultRow<Trailing: View>(
-    icon: URL?, systemImage: String?, title: String, detail: String,
-    @ViewBuilder trailing: () -> Trailing
-  ) -> some View {
-    HStack(spacing: 12) {
-      Group {
-        if let systemImage {
-          Image(systemName: systemImage)
-            .font(.ui(16))
-            .foregroundStyle(Color.stMuted)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.stSunken)
-        } else {
-          FadeImage(url: icon)
-        }
-      }
-      .frame(width: 36, height: 36)
-      .clipShape(Circle())
-      VStack(alignment: .leading, spacing: 2) {
-        Text(title)
-          .font(.ui(14, .medium))
-          .foregroundStyle(Color.stInk)
-          .lineLimit(1)
-        if !detail.isEmpty {
-          Text(detail)
-            .font(.mono(11))
-            .foregroundStyle(Color.stMuted)
-            .lineLimit(1)
-        }
-      }
-      Spacer(minLength: 8)
-      trailing()
-    }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 10)
-    .background(Color.stSurface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-    .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).strokeBorder(Color.stLine, lineWidth: 1))
   }
 
   @ViewBuilder
@@ -130,39 +138,32 @@ struct WatchAddBox: View {
 
   /// Runs a moment after typing stops; links straight away.
   private func lookUp() async {
-    let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard value.count >= 2 else { state = .idle; return }
-    let link = Self.isLink(value)
-    if !link {
+    let input = AddInput(text)
+    switch input {
+    case .empty:
+      state = .idle
+      return
+    case .page(let value) where !AddInput.looksLikeYouTube(value):
+      state = .none("Paste a YouTube video or channel link.")
+      return
+    case .video(let url):
+      state = .video(url: url, channel: nil)
+      let channel = try? await Watch.lookupChannel(url)
+      if !Task.isCancelled { state = .video(url: url, channel: channel) }
+      return
+    case .channel, .words, .page:
+      break
+    }
+    if !AddInput.isLink(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
       try? await Task.sleep(for: .milliseconds(350))
       if Task.isCancelled { return }
     }
     state = .loading
     do {
-      if link, Self.isVideoLink(value) {
-        let full = Self.url(value)?.absoluteString ?? value
-        state = .video(url: full, channel: nil)
-        let channel = try? await Watch.lookupChannel(full)
-        if Task.isCancelled { return }
-        state = .video(url: full, channel: channel)
-      } else if Self.looksLikeYouTube(value) {
-        let channel = try await Watch.lookupChannel(value)
-        if Task.isCancelled { return }
-        state = channel.map { .channels([$0]) } ?? .none("No YouTube channel at that address. Try the channel's @handle.")
-      } else if link {
-        state = .none("Paste a YouTube video or channel link.")
-      } else {
-        let channels = try await Watch.searchChannels(value)
-        if Task.isCancelled { return }
-        state = channels.isEmpty ? .none("No channels called “\(value)”.") : .channels(channels)
-      }
+      let channels = try await Watch.channels(for: input)
+      if !Task.isCancelled { state = .channels(channels) }
     } catch {
-      guard !Task.isCancelled else { return }
-      if let error = error as? YouTubeFailure {
-        state = .none(error.localizedDescription)
-      } else {
-        state = .none("Couldn't reach YouTube. Try again in a moment.")
-      }
+      if !Task.isCancelled { state = .none(error.localizedDescription) }
     }
   }
 
@@ -202,32 +203,5 @@ struct WatchAddBox: View {
       busy = nil
     }
   }
-
-  // MARK: Telling links apart, as the web's lib/youtube.ts does
-
-  private static func url(_ value: String) -> URL? {
-    URL(string: value.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) != nil ? value : "https://\(value)")
-  }
-
-  static func isLink(_ value: String) -> Bool {
-    guard !value.contains(" "), value.contains("."), let host = url(value)?.host() else { return false }
-    return host.contains(".")
-  }
-
-  static func looksLikeYouTube(_ value: String) -> Bool {
-    if value.range(of: #"^@[\w.-]{3,}$"#, options: .regularExpression) != nil { return true }
-    guard let host = url(value)?.host()?.lowercased() else { return false }
-    return host == "youtube.com" || host.hasSuffix(".youtube.com") || host == "youtu.be"
-  }
-
-  static func isVideoLink(_ value: String) -> Bool {
-    guard let link = url(value), let host = link.host()?.lowercased() else { return false }
-    if host == "youtu.be" { return link.path().count > 1 }
-    guard host == "youtube.com" || host.hasSuffix(".youtube.com") else { return false }
-    if URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.contains(where: { $0.name == "v" }) == true {
-      return true
-    }
-    let parts = link.path().split(separator: "/")
-    return parts.count >= 2 && ["shorts", "embed", "live", "v"].contains(String(parts[0]))
-  }
 }
+#endif

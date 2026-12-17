@@ -42,6 +42,7 @@ swiftc -swift-version 5 -parse-as-library native/ChromeHost/NativeMessaging.swif
 swiftc -swift-version 5 -parse-as-library \
   native/Stash/Store/YouTube/YouTubeChannel.swift native/Stash/Store/YouTube/YouTubeResources.swift \
   native/Stash/Store/YouTube/GoogleSignIn.swift native/Stash/Store/Feeds/YouTubeTakeout.swift \
+  native/Stash/API/AddInput.swift \
   native/Shared/YouTubeLink.swift native/Tests/YouTubeRegression.swift \
   -o "$stash_test_dir/youtube-regression"
 "$stash_test_dir/youtube-regression"

@@ -1,5 +1,7 @@
 import SwiftUI
 
+#if os(iOS)
+/// Saving a link on iPhone and iPad. The Mac has AddSheet.
 struct LinkCaptureView: View {
   let done: () -> Void
   @State private var capture = LinkCapture()
@@ -17,12 +19,10 @@ struct LinkCaptureView: View {
         .disabled(capture.busy || capture.accepted)
         .onSubmit(submit)
         .accessibilityLabel("Website address")
-        #if os(iOS)
         .keyboardType(.URL)
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .submitLabel(.done)
-        #endif
       if let message = capture.message {
         HStack(alignment: .top, spacing: 8) {
           if capture.busy { ProgressView().controlSize(.small) }
@@ -49,12 +49,16 @@ struct LinkCaptureView: View {
 
   private func submit() { Task { await capture.submit() } }
 }
+#endif
 
 extension View {
+  /// Shows the sheet for saving a link. On the Mac a page hands over to the window's own Add sheet.
   func linkCapture(isPresented: Binding<Bool>) -> some View {
     #if os(macOS)
-    popover(isPresented: isPresented, arrowEdge: .bottom) {
-      LinkCaptureView { isPresented.wrappedValue = false }.frame(width: 380)
+    onChange(of: isPresented.wrappedValue) { _, asked in
+      guard asked else { return }
+      isPresented.wrappedValue = false
+      NotificationCenter.default.post(name: .stashCapture, object: nil)
     }
     #else
     sheet(isPresented: isPresented) {

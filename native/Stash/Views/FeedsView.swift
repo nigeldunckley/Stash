@@ -9,9 +9,11 @@ struct FeedsView: View {
   @State private var sorting = false
   @State private var markTask: Task<Void, Never>?
   @State private var toaster = Toaster()
+  #if os(iOS)
   @State private var adding = false
   @State private var newFeed = ""
   @State private var following = false
+  #endif
   /// Cards (the usual rows) or the Wire.
   @AppStorage("feedsWire") private var wire = false
 
@@ -102,8 +104,12 @@ struct FeedsView: View {
         Button("Mark all seen", systemImage: "checkmark") { markAllSeen() }
           .disabled(markTask != nil || list.visibleItems.isEmpty)
         Divider()
+        #if os(iOS)
         Button("Follow a feed…", systemImage: "plus") { newFeed = ""; adding = true }
           .disabled(following)
+        #else
+        Button("Follow a feed…", systemImage: "plus") { NotificationCenter.default.post(name: .stashCapture, object: nil) }
+        #endif
         if let source {
           Button("Unfollow \(source.name)", systemImage: "minus.circle", role: .destructive) { unfollow(source) }
         }
@@ -114,20 +120,20 @@ struct FeedsView: View {
       .help("Change the layout or act on this feed")
     }
     .toasts(toaster)
+    #if os(iOS)
     .alert("Follow a feed", isPresented: $adding) {
       TextField("Website or feed address", text: $newFeed)
-        #if os(iOS)
         .keyboardType(.URL)
         .textInputAutocapitalization(.never)
-        #endif
         .autocorrectionDisabled()
       Button("Follow") { follow(newFeed) }
       Button("Cancel", role: .cancel) {}
     } message: {
       Text("Paste a website or its feed. Stash finds the feed and checks it for new posts.")
     }
+    #endif
     .pageBack(["Feeds"], enabled: source != nil) { source = nil }
-    .task { subscriptions = (try? await Library.subscriptions()) ?? subscriptions }
+    .task(id: LibraryChanges.shared.revision) { subscriptions = (try? await Library.subscriptions()) ?? subscriptions }
     .sortSheet(isPresented: $sorting, scope: scope) { Task { await list.reload(query) } }
   }
 
@@ -136,6 +142,7 @@ struct FeedsView: View {
     return subscriptions.first { $0.url == value || $0.name == value }?.name
   }
 
+  #if os(iOS)
   private func follow(_ address: String) {
     guard !address.trimmingCharacters(in: .whitespaces).isEmpty else { return }
     following = true
@@ -152,6 +159,7 @@ struct FeedsView: View {
       following = false
     }
   }
+  #endif
 
   private func unfollow(_ target: Subscription) {
     do {

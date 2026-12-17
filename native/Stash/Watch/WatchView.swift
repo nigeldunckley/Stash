@@ -30,8 +30,11 @@ struct WatchView: View {
   @State private var layoutWidth: CGFloat = 0
   /// Videos archived, saved or deleted from a shelf, until the shelves next load.
   @State private var gone: Set<String> = []
-  /// The paste-a-link box, shown from the toolbar's + (and always on an empty page).
+  #if os(iOS)
+  /// The paste-a-link box, shown from the toolbar's + (and always on an empty page). The Mac
+  /// has the Add sheet instead.
   @State private var showingAdd = false
+  #endif
   @State private var confirmingUnfollow = false
 
   struct Shelf: Identifiable {
@@ -147,6 +150,10 @@ struct WatchView: View {
       .refreshable { await FeedFetcher.shared.refresh(); await reload() }
       .task(id: query) { await list.load(query) }
       .task { await loadExtras() }
+      #if os(macOS)
+      // The Add sheet is the window's, so a channel followed there arrives as a library change.
+      .onChange(of: LibraryChanges.shared.revision) { _, _ in Task { await refreshChannels() } }
+      #endif
       // An iPad widened from Slide Over gets its shelves without a refresh.
       .onChange(of: usesGrid) { _, grid in
         if grid && shelves.isEmpty { Task { shelves = await loadShelves() } }
@@ -217,7 +224,10 @@ struct WatchView: View {
     // for new videos.
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 26) {
-        if channel != nil { channelHeader } else if addBoxShown { WatchAddBox { Task { await reload(); showingAdd = false } } }
+        if channel != nil { channelHeader }
+        #if os(iOS)
+        if channel == nil && addBoxShown { WatchAddBox { Task { await reload(); showingAdd = false } } }
+        #endif
         if isFront { frontSections }
         ForEach(Array(dayGroups.enumerated()), id: \.element.label) { index, group in
           // Collection shelves come after Today's videos, or first when nothing came out today.
@@ -454,10 +464,14 @@ struct WatchView: View {
         .help("Play your saved videos in order")
     }
     if channel == nil {
+      #if os(iOS)
       Button { withAnimation(StashMotion.feedback) { showingAdd.toggle() } } label: {
         Label("Add a video or channel", systemImage: showingAdd ? "xmark" : "plus")
       }
       .help("Paste a video or channel link, or search YouTube")
+      #else
+      addButton.help("Paste a video or channel link, or search YouTube (⌘N)")
+      #endif
     }
     if kind != .saved {
       #if os(macOS)
@@ -535,9 +549,26 @@ struct WatchView: View {
     ForEach(collections) { Text($0.name).tag(Optional($0)) }
   }
 
+  #if os(iOS)
   /// The add box shows when asked for, and on a page with nothing on it yet.
   private var addBoxShown: Bool {
     showingAdd || (!list.isLoading && list.visibleItems.isEmpty && list.error == nil && channel == nil)
+  }
+  #else
+  /// Opens the window's Add sheet.
+  private var addButton: some View {
+    Button { NotificationCenter.default.post(name: .stashCapture, object: nil) } label: {
+      Label("Add a video or channel", systemImage: "plus")
+    }
+  }
+  #endif
+
+  /// On an empty page the Mac offers the Add sheet; iPhone and iPad show the add box.
+  @ViewBuilder
+  private var emptyActions: some View {
+    #if os(macOS)
+    if channel == nil { addButton }
+    #endif
   }
 
   /// A channel's own page: its icon, where it's from, and its settings in plain view.
@@ -626,9 +657,9 @@ struct WatchView: View {
           SkeletonRows()
         }
       } else if kind == .saved {
-        EmptyBox(title: "No saved videos", message: "Save videos from your channels to watch them later.", systemImage: "play.rectangle.on.rectangle", boxed: false)
+        EmptyBox(title: "No saved videos", message: "Save videos from your channels to watch them later.", systemImage: "play.rectangle.on.rectangle", boxed: false) { emptyActions }
       } else {
-        EmptyBox(title: showAll ? "No videos" : "All caught up", message: showAll ? "Videos from the channels you follow appear here." : "Nothing new from your channels.", systemImage: "play.rectangle", boxed: false)
+        EmptyBox(title: showAll ? "No videos" : "All caught up", message: showAll ? "Videos from the channels you follow appear here." : "Nothing new from your channels.", systemImage: "play.rectangle", boxed: false) { emptyActions }
       }
     }
   }
@@ -684,6 +715,16 @@ struct WatchView: View {
       await loadFront()
     }
   }
+
+  #if os(macOS)
+  /// Keeps names, the channel strip and its counts right as channels are followed, filed or left.
+  private func refreshChannels() async {
+    guard let current = try? await Library.subscriptions() else { return }
+    let before = channels
+    subscriptions = current
+    if channels != before, case .channels = kind { await loadFront() }
+  }
+  #endif
 
   private func loadFront() async {
     async let watching = Watch.continueWatching()

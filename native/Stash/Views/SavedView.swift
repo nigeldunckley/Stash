@@ -68,7 +68,7 @@ struct SavedView: View {
         StashSegmented(selection: $filter, [.init("All", Filter.all), .init("Unread", Filter.unread), .init("In progress", Filter.reading)])
         Button { isAddingLink = true } label: { Label("Add link", systemImage: "plus") }
           .buttonStyle(.text)
-          .help("Save a link")
+          .help("Save a link (⌘N)")
         #endif
       }
     }

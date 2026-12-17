@@ -266,7 +266,7 @@ extension Notification.Name {
   static let stashSmallerText = Notification.Name("stashSmallerText")
   static let stashBrowseFeeds = Notification.Name("stashBrowseFeeds")
   static let stashPageTop = Notification.Name("stashPageTop")
-  /// ⌘N: save a link.
+  /// ⌘N: save a link. On the Mac it opens the Add sheet, and the object is text to start it with.
   static let stashCapture = Notification.Name("stashCapture")
   /// ⌘,: open Settings.
   static let stashOpenSettings = Notification.Name("stashOpenSettings")

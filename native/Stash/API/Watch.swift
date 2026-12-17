@@ -102,6 +102,29 @@ enum Watch {
     try await YouTubeAPI.searchChannels(query)
   }
 
+  /// The channels a typed value could mean: the one behind a link or @handle, or a search for a
+  /// name. When there are none, or YouTube can't be asked, the error says so in plain words.
+  static func channels(for input: AddInput) async throws -> [ChannelMatch] {
+    do {
+      switch input {
+      case .empty: return []
+      case .video(let value), .channel(let value), .page(let value):
+        guard let channel = try await lookupChannel(value) else {
+          throw StashError.server("No YouTube channel at that address. Try the channel's @handle.")
+        }
+        return [channel]
+      case .words(let value):
+        let channels = try await searchChannels(value)
+        guard !channels.isEmpty else { throw StashError.server("No channels called “\(value)”.") }
+        return channels
+      }
+    } catch let error where error is YouTubeFailure || error is StashError {
+      throw error
+    } catch {
+      throw StashError.server("Couldn't reach YouTube. Try again in a moment.")
+    }
+  }
+
   /// Follows every channel you subscribe to on YouTube that isn't followed already. Following
   /// here never changes YouTube. Answers how many were added.
   @MainActor

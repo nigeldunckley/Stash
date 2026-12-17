@@ -154,7 +154,8 @@ worked out from its link, so two devices fetching the same post write one item.
   filled in. Whether it's been seen, read, saved or archived stays as it is.
 - **Shorts:** a channel set to leave Shorts out skips entries whose link is a `/shorts/`
   address. Settings › Watch › Hide Shorts hides them everywhere.
-- **Following:** Feeds › More › Follow a feed… takes a feed address or a website's. For a site,
+- **Following:** on the Mac, the Add sheet (⌘N); on iPhone and iPad, Feeds › More › Follow a
+  feed…. Both take a feed address or a website's. For a site,
   Stash reads the page's alternate links (RSS, Atom, JSON Feed), then tries the usual paths
   (`/feed`, `/rss`, `/atom.xml`, `/index.xml`…). A `youtube.com/channel/UC…` link follows the
   channel.
@@ -279,7 +280,7 @@ Stash talks to YouTube with the official YouTube Data API v3 and your own key, a
 did. Stash ships with no key. Channel feeds (new videos) never need one.
 
 - **What the key does** (`Store/YouTube/YouTubeAPI.swift`):
-  - the Watch add box finds channels by name (`search.list`, 100 units), by @handle, by a
+  - the Add sheet (Watch's add box on iPhone and iPad) finds channels by name (`search.list`, 100 units), by @handle, by a
     `youtube.com/user/…` address, or from one of their videos (`channels.list`/`videos.list`,
     1 unit). A `/channel/UC…` link still works with no key.
   - new videos are checked (`YouTubeVideoChecks`, 1 unit per 50): made for kids (no watch
@@ -351,7 +352,8 @@ iPhone controls have at least a 44-point target. Reader text follows Dynamic Typ
 its own text-size setting. Rows expose selection to VoiceOver; errors have retry controls,
 and feedback with Undo stays visible while VoiceOver is running.
 
-Useful Mac shortcuts: ⌘N adds a link, ⌘+ / ⌘− changes reader text size, ⌥⌘F toggles Focus,
+Useful Mac shortcuts: ⌘N opens the Add sheet (save a link, or follow a site or
+channel; Return does the first thing it offers, ⌘Return the second), ⌘+ / ⌘− changes reader text size, ⌥⌘F toggles Focus,
 and Esc leaves Focus. Feeds and Saved retain their existing arrow-key navigation and item actions.
 
 ## For developers

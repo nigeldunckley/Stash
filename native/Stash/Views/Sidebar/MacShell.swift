@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// The Mac window: a NavigationSplitView with the system's glass sidebar and a window toolbar
-/// (Back, Forward, Save). ⌃⌘S or the toolbar's sidebar button hides the sidebar. Pages you've
+/// (Back, Forward, Add). ⌃⌘S or the toolbar's sidebar button hides the sidebar. Pages you've
 /// visited stay alive behind the one in front, so each keeps its scroll position.
 struct MacShell: View {
   @Binding var section: AppSection
@@ -28,7 +28,8 @@ struct MacShell: View {
   @State private var feedsCount: Int?
   @State private var channelsCount: Int?
   @State private var discoverCount: Int?
-  @State private var capturing = false
+  /// The Add sheet, with what was pasted or dropped to start it off.
+  @State private var adding: AddRequest?
   /// Pages you've visited, newest last. They stay alive behind the current one, so each keeps
   /// its scroll position and anything it has open.
   @State private var visited: [AppSection] = []
@@ -90,15 +91,15 @@ struct MacShell: View {
     }
     // The window can't shrink below what a list and its reader need beside the sidebar.
     .frame(minWidth: 640, minHeight: 560)
-    .linkCapture(isPresented: $capturing)
+    .sheet(item: $adding) { request in AddSheet(text: request.text) { adding = nil } }
     // A row swooshing into its place in the sidebar.
     .overlay { MacFlightLayer(sidebarVisible: sidebarVisible) }
     .animation(StashMotion.layout(reduceMotion: reduceMotion), value: readerFocus)
     .animation(reduceMotion ? StashMotion.fade : StashMotion.player, value: player.host == .mini)
     .animation(reduceMotion ? StashMotion.fade : StashMotion.player, value: showingPlayer)
     .background(MacWindowTitle(title: windowTitle))
-    .onReceive(NotificationCenter.default.publisher(for: .stashCapture)) { _ in
-      capturing = true
+    .onReceive(NotificationCenter.default.publisher(for: .stashCapture)) { note in
+      add(note.object as? String ?? "")
     }
     .onReceive(NotificationCenter.default.publisher(for: .stashOpenSettings)) { _ in openSettings() }
     .onReceive(NotificationCenter.default.publisher(for: .stashGo)) { note in
@@ -195,7 +196,7 @@ struct MacShell: View {
   }
 
 
-  /// Back and Forward, and Save a link, in the window's toolbar.
+  /// Back and Forward, and Add, in the window's toolbar.
   @ToolbarContentBuilder
   private var windowToolbar: some ToolbarContent {
     ToolbarItemGroup(placement: .navigation) {
@@ -209,9 +210,14 @@ struct MacShell: View {
         .disabled(!navigator.canTravel(1, from: section))
     }
     ToolbarItem(placement: .primaryAction) {
-      Button { capturing = true } label: { Label("Save a Link", systemImage: "plus") }
-        .help("Save a link (⌘N)")
+      Button { add() } label: { Label("Add to Stash", systemImage: "plus") }
+        .help("Save a link, or follow a site or channel (⌘N)")
     }
+  }
+
+  /// Opens the Add sheet, unless it's already open.
+  private func add(_ text: String = "") {
+    if adding == nil { adding = AddRequest(text: text) }
   }
 
   private var canGoBack: Bool {
