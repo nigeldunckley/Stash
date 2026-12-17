@@ -1,6 +1,17 @@
 #if os(macOS)
 import SwiftUI
 
+/// The sidebar's badges. Only the sidebar reads them: redrawing the window around a page that has
+/// something pushed, such as All channels, can leave that page blank.
+@MainActor
+@Observable
+final class SidebarCounts {
+  /// What's new in Feeds and Watch, matching their Unseen and New views.
+  var unseen = Library.Unseen()
+  /// New Discover suggestions.
+  var suggestions: Int?
+}
+
 /// The Mac window's system sidebar: a source list on Liquid Glass with Home, a Read section and
 /// a Watch section that fold, and counts as badges. Feeds opens to show each feed you follow, and
 /// Channels each YouTube channel. Clicking the page you're on takes it back
@@ -10,10 +21,7 @@ struct MacSidebar: View {
   let collections: [WatchCollection]
   /// The feeds and YouTube channels you follow, by name.
   let subscriptions: [Subscription]
-  /// What's new in Feeds and Watch, matching their Unseen and New views.
-  let unseen: Library.Unseen
-  /// New Discover suggestions.
-  let discoverCount: Int?
+  let counts: SidebarCounts
 
   @Environment(EditionModel.self) private var edition
   @Environment(\.openURL) private var openURL
@@ -24,6 +32,7 @@ struct MacSidebar: View {
   @AppStorage("sidebarFeedsOpen") private var feedsOpen = true
   @AppStorage("sidebarChannelsOpen") private var channelsOpen = false
 
+  private var unseen: Library.Unseen { counts.unseen }
   private var feeds: [Subscription] { subscriptions.filter { !$0.isYouTube } }
   private var channels: [Subscription] { subscriptions.filter(\.isYouTube) }
 
@@ -47,7 +56,7 @@ struct MacSidebar: View {
         }
         row("Saved", "bookmark", .saved, landing: .saved)
         row("Highlights", "highlighter", .highlights)
-        row("Discover", "safari", .discover, badge: discoverCount.flatMap { $0 > 0 ? Text("\($0) new") : nil })
+        row("Discover", "safari", .discover, badge: counts.suggestions.flatMap { $0 > 0 ? Text("\($0) new") : nil })
         row("Archive", "archivebox", .archive, landing: .archived)
         row("Trash", "trash", .trash, landing: .trashed)
       } header: {

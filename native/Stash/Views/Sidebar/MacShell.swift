@@ -25,13 +25,12 @@ struct MacShell: View {
       }
     )
   }
-  /// The feeds and channels you follow, kept up to date by `loadCounts`, and what's new from them.
+  /// The feeds and channels you follow, kept up to date by `loadCounts`.
   @State private var subscriptions: [Subscription]?
   /// Read straight from the library until then: the sidebar's folding rows need them from the
   /// start, as AppKit warns about rows that gain their contents while they're being laid out.
   private var following: [Subscription] { subscriptions ?? Library.following() }
-  @State private var unseen = Library.Unseen()
-  @State private var discoverCount: Int?
+  @State private var counts = SidebarCounts()
   /// The Add sheet, with what was pasted or dropped to start it off.
   @State private var adding: AddRequest?
   /// Pages you've visited, newest last. They stay alive behind the current one, so each keeps
@@ -62,8 +61,7 @@ struct MacShell: View {
         section: $section,
         collections: collections,
         subscriptions: following,
-        unseen: unseen,
-        discoverCount: discoverCount
+        counts: counts
       )
     } detail: {
       ZStack {
@@ -406,8 +404,8 @@ struct MacShell: View {
   /// The feeds and channels you follow, what's new from each, and Discover's "new" count.
   private func loadCounts() async {
     if let current = try? await Library.subscriptions() { subscriptions = current }
-    unseen = Library.unseen()
-    discoverCount = try? await Discover.newCount()
+    counts.unseen = Library.unseen()
+    counts.suggestions = try? await Discover.newCount()
   }
 }
 
