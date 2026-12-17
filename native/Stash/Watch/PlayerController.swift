@@ -105,27 +105,28 @@ final class PlayerController: NSObject {
     trackingAllowed = false
     playbackAuthorized = false
     playbackError = nil
-    let request = UUID()
-    playbackRequest = request
     item = next
     time = 0
     captionsOn = false
     duration = Watch.duration(next) ?? 0
     isPlaying = false
+    // YouTubeVideoChecks fills these in when there's an API key. An unchecked video is
+    // assumed playable; the player itself reports one that can't be embedded.
+    guard next.youtubeAvailable != false && next.youtubeEmbeddable != false else {
+      playbackError = "This video can’t play here. Open it on YouTube."
+      return
+    }
+    trackingAllowed = next.youtubeMadeForKids != true
+    let start = trackingAllowed ? Watch.startTime(next).rounded(.down) : 0
+    time = start
+    savedTime = start
+    rate = trackingAllowed ? Self.rate(for: next) : 1
+    // Asked for a moment later, once the player is in the window. Only playing something else
+    // calls it off: a new page can count as left and come straight back, and a pause in that
+    // moment used to lose the video for good, leaving a blank player.
+    let request = UUID()
+    playbackRequest = request
     Task {
-      // YouTubeVideoChecks fills these in when there's an API key. An unchecked video is
-      // assumed playable; the player itself reports one that can't be embedded.
-      guard request == playbackRequest else { return }
-      guard next.youtubeAvailable != false && next.youtubeEmbeddable != false else {
-        playbackError = "This video can’t play here. Open it on YouTube."
-        return
-      }
-      trackingAllowed = next.youtubeMadeForKids != true
-      let start = trackingAllowed ? Watch.startTime(next).rounded(.down) : 0
-      time = start
-      savedTime = start
-      rate = trackingAllowed ? Self.rate(for: next) : 1
-      if trackingAllowed { try? await Library.markSeen([next.id]) }
       guard request == playbackRequest else { return }
       playbackAuthorized = true
       if pageLoaded {
@@ -133,11 +134,12 @@ final class PlayerController: NSObject {
       } else {
         webView.loadHTMLString(Self.page(videoID: videoID, start: Int(start)), baseURL: StashConfig.server)
       }
+      if trackingAllowed { try? await Library.markSeen([next.id]) }
     }
   }
 
   func toggle() { guard playbackAuthorized else { return }; command(isPlaying ? "pauseVideo" : "playVideo") }
-  func pause() { playbackRequest = UUID(); command("pauseVideo") }
+  func pause() { command("pauseVideo") }
 
   func seek(to seconds: Double) {
     guard playbackAuthorized else { return }
@@ -194,12 +196,26 @@ final class PlayerController: NSObject {
   func screenLeft(_ id: UUID) {
     if screenID == id { screenID = nil }
     guard host == .screen(id) else { return }
-    if isPlaying && UserDefaults.standard.string(forKey: "watchOnLeave") != "pause" {
-      host = .mini
-    } else {
-      stop()
-      host = .none
+    savePosition()
+    // SwiftUI can rebuild an open page, on the Mac after any change to the library: the old one
+    // goes as its replacement arrives. That isn't leaving, so wait a moment to see.
+    Task {
+      try? await Task.sleep(for: .milliseconds(200))
+      guard host == .screen(id), screenID != id else { return }
+      if isPlaying && UserDefaults.standard.string(forKey: "watchOnLeave") != "pause" {
+        host = .mini
+      } else {
+        stop()
+        host = .none
+      }
     }
+  }
+
+  /// The video is already on a page, so a page opening for it is that one rebuilt: it carries on
+  /// as it was, playing or paused.
+  func isOnScreen(_ item: LibraryItem) -> Bool {
+    guard case .screen = host else { return false }
+    return self.item?.id == item.id && playbackError == nil
   }
 
   /// Closes the mini player or floating window: saves the place and stops.
@@ -258,6 +274,8 @@ final class PlayerController: NSObject {
     case "ready":
       pageLoaded = true
       if let item { command("setPlaybackRate", [trackingAllowed ? Self.rate(for: item) : 1]) }
+      // You left before it had loaded, so it shouldn't start playing out of sight.
+      if host == .none { command("pauseVideo") }
     case "info":
       if let value = message["time"] as? Double { time = value }
       if let value = message["duration"] as? Double, value > 0 { duration = value }
@@ -449,18 +467,21 @@ final class PlayerController: NSObject {
 extension PlayerController: WKNavigationDelegate {
   func webView(
     _ webView: WKWebView,
-    decidePolicyFor navigationAction: WKNavigationAction
-  ) async -> WKNavigationActionPolicy {
+    decidePolicyFor navigationAction: WKNavigationAction,
+    // Answered on the spot: an async answer waits its turn behind any library work.
+    decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+  ) {
     // "Watch on YouTube" and other links inside the player open outside the app.
     if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url {
       #if os(iOS)
-      await UIApplication.shared.open(url)
+      UIApplication.shared.open(url)
       #else
       NSWorkspace.shared.open(url)
       #endif
-      return .cancel
+      decisionHandler(.cancel)
+      return
     }
-    return .allow
+    decisionHandler(.allow)
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

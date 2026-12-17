@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// Keeps open pages up to date without replacing their navigation or scroll state.
 @MainActor
@@ -44,5 +45,21 @@ final class LibraryChanges {
       lists.removeAll { $0.value == nil }
       for list in lists { list.value?.invalidate() }
     }
+  }
+}
+
+extension View {
+  /// Runs after each change to the library. Watching `revision` in a page's own body redraws the
+  /// page every time, and on the Mac that rebuilds whatever it has open, which pauses a video.
+  func onLibraryChange(_ action: @escaping @MainActor () async -> Void) -> some View {
+    background(LibraryChangeWatcher(action: action))
+  }
+}
+
+private struct LibraryChangeWatcher: View {
+  let action: @MainActor () async -> Void
+
+  var body: some View {
+    Color.clear.onChange(of: LibraryChanges.shared.revision) { _, _ in Task { await action() } }
   }
 }

@@ -118,7 +118,8 @@ struct FeedsView: View {
       Text("Paste a website or its feed. Stash finds the feed and checks it for new posts.")
     }
     #endif
-    .task(id: LibraryChanges.shared.revision) { subscriptions = (try? await Library.subscriptions()) ?? subscriptions }
+    .task { await loadSubscriptions() }
+    .onLibraryChange { await loadSubscriptions() }
     .sortSheet(isPresented: $sorting, scope: scope) { Task { await list.reload(query) } }
   }
 
@@ -131,6 +132,10 @@ struct FeedsView: View {
     let items = [FolioContent.today, count]
     #endif
     return FolioContent(items: items, checked: true, right: showAll ? nil : list.total.map { "\($0) UNSEEN" })
+  }
+
+  private func loadSubscriptions() async {
+    if let current = try? await Library.subscriptions(), current != subscriptions { subscriptions = current }
   }
 
   private func name(for item: LibraryItem) -> String? {

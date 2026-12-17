@@ -191,8 +191,18 @@ enum Library {
 
   @MainActor
   static func markSeen(_ ids: [String]) async throws {
-    guard !ids.isEmpty else { return }
-    try await markSeen(query: "in:following use:folders includes:\(ids.joined(separator: ","))", expectedCount: ids.count)
+    // Looked up by id, as this runs each time something is opened and a search reads the whole library.
+    let store = StashStore.shared
+    let items = ids.compactMap(store.item).filter {
+      $0.folder == "following" && $0.seenAt == nil && !["ARCHIVED", "DELETED"].contains($0.state)
+    }
+    guard !items.isEmpty else { return }
+    for item in items {
+      item.seenAt = .now
+      item.touch()
+    }
+    try store.save()
+    LibraryChanges.shared.publish()
   }
 
   /// Sets how far through an item you are; 100 marks it read (or a video watched).

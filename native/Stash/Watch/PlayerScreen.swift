@@ -107,7 +107,7 @@ struct PlayerScreen: View {
       guard isActivePage else { return }
       if !opened {
         if player.item?.id != item.id || player.queue.isEmpty { player.queue = queue }
-        if resumePlayback || player.item?.id != item.id { player.play(item) }
+        if (resumePlayback && !player.isOnScreen(item)) || player.item?.id != item.id { player.play(item) }
         opened = true
       }
       player.screenShown(screenID)

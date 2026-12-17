@@ -158,7 +158,7 @@ struct MacShell: View {
       forget(gone)
     }
     .task(id: section) { await loadCounts() }
-    .onChange(of: LibraryChanges.shared.revision) { _, _ in Task { await loadCounts() } }
+    .onLibraryChange { await loadCounts() }
     .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await loadCounts() } } }
   }
 
@@ -403,7 +403,9 @@ struct MacShell: View {
 
   /// The feeds and channels you follow, what's new from each, and Discover's "new" count.
   private func loadCounts() async {
-    if let current = try? await Library.subscriptions() { subscriptions = current }
+    if let current = try? await Library.subscriptions() {
+      if current != subscriptions { subscriptions = current }
+    }
     counts.unseen = Library.unseen()
     counts.suggestions = try? await Discover.newCount()
   }

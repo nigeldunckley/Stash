@@ -167,7 +167,7 @@ struct WatchView: View {
       .task { await loadExtras() }
       #if os(macOS)
       // The Add sheet is the window's, so a channel followed there arrives as a library change.
-      .onChange(of: LibraryChanges.shared.revision) { _, _ in Task { await refreshChannels() } }
+      .onLibraryChange { await refreshChannels() }
       #endif
       // An iPad widened from Slide Over gets its shelves without a refresh.
       .onChange(of: usesGrid) { _, grid in
@@ -737,8 +737,8 @@ struct WatchView: View {
   private func refreshChannels() async {
     guard let current = try? await Library.subscriptions() else { return }
     let before = channels
-    subscriptions = current
-    collections = (try? await Watch.collections()) ?? collections
+    if current != subscriptions { subscriptions = current }
+    if let current = try? await Watch.collections(), current != collections { collections = current }
     if channels != before, case .channels = kind { await loadFront() }
   }
   #endif
