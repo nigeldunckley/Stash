@@ -68,7 +68,11 @@ extension View {
   @ViewBuilder
   func itemDrag(_ item: LibraryItem) -> some View {
     if let url = item.originalURL {
+      #if os(macOS)
+      draggable(RowDrag.started(url))
+      #else
       draggable(url)
+      #endif
     } else {
       self
     }

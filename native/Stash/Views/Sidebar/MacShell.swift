@@ -82,7 +82,6 @@ struct MacShell: View {
         }
       }
       .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-      .background(Color.stPage)
       // Esc goes back out of whatever you've opened (or closes the full player). It comes
       // after text fields and preview cards have had their turn.
       .onExitCommand { goBack(escape: true) }
@@ -91,6 +90,12 @@ struct MacShell: View {
     }
     // The window can't shrink below what a list and its reader need beside the sidebar.
     .frame(minWidth: 640, minHeight: 560)
+    .overlay { DropToSaveOverlay() }
+    // Links dropped anywhere in the window that nothing in front wants. It's behind the split view
+    // because a page with something pushed, such as a video, takes the place of all that's in it.
+    .background { WindowLinkDrop() }
+    // ⌘V with a link copied. A text field with the cursor in it takes the paste first.
+    .background(WindowPaste { add($0) })
     .sheet(item: $adding) { request in AddSheet(text: request.text) { adding = nil } }
     // A row swooshing into its place in the sidebar.
     .overlay { MacFlightLayer(sidebarVisible: sidebarVisible) }

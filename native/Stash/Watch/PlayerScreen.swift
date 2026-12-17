@@ -402,7 +402,10 @@ struct PlayerScreen: View {
           #endif
         }
         .onDrag { draggingID = next.id; return NSItemProvider(object: next.id as NSString) }
-        .onDrop(of: [UTType.text], isTargeted: nil) { _ in
+        .onDrop(of: Self.queueDrops, isTargeted: queueHover(next.id)) { _ in
+          #if os(macOS)
+          if LinkHover.isLink { return LinkHover.shared.drop() }
+          #endif
           guard let id = draggingID, let source = player.upNext.firstIndex(where: { $0.id == id }), source != index else { return false }
           withAnimation(reduceMotion ? nil : StashMotion.change) { player.moveUpcoming(id, by: index - source) }
           draggingID = nil
@@ -410,6 +413,24 @@ struct PlayerScreen: View {
         }
       }
     }
+  }
+
+  /// Rows being reordered come as text. The Mac's rows take links too, to pass on to the window.
+  private static var queueDrops: [UTType] {
+    #if os(macOS)
+    [.text, .url, .fileURL]
+    #else
+    [.text]
+    #endif
+  }
+
+  /// On the Mac a link held over the queue is the window's to save, so it's outlined as elsewhere.
+  private func queueHover(_ id: String) -> Binding<Bool>? {
+    #if os(macOS)
+    Binding(get: { false }, set: { LinkHover.shared.track("queue-\(id)", $0) })
+    #else
+    nil
+    #endif
   }
 
   #if os(iOS)

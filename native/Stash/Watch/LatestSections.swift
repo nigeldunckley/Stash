@@ -249,7 +249,7 @@ struct AllChannelsView: View {
     }
     .background(Color.stPage)
     // Dropped anywhere else on the page: nothing moves, but the drag is over.
-    .dropDestination(for: ArrangeDrag.self) { items, _ in
+    .arrangeDrop(Self.page) { items in
       // Nothing moves, except a carried collection, which stays where it's showing.
       let carried = items.first?.kind == "collection"
       finishDrag(commit: true)
@@ -320,7 +320,7 @@ struct AllChannelsView: View {
         .allowsHitTesting(false)
     }
     .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: lit)
-    .dropDestination(for: ArrangeDrag.self) { items, _ in
+    .arrangeDrop(section.id) { items in
       drop(items, on: section.id)
     } isTargeted: { track(section.id, $0) }
   }
@@ -417,7 +417,7 @@ struct AllChannelsView: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .dropDestination(for: ArrangeDrag.self) { items, _ in
+    .arrangeDrop(Self.newCollection) { items in
       drop(items, on: Self.newCollection)
     } isTargeted: { track(Self.newCollection, $0) }
   }

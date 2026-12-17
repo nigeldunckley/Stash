@@ -73,7 +73,11 @@ final class PlayerController: NSObject {
       forMainFrameOnly: false
     ))
     config.userContentController = controller
+    #if os(macOS)
+    webView = WindowLinksWebView(frame: .zero, configuration: config)
+    #else
     webView = WKWebView(frame: .zero, configuration: config)
+    #endif
     super.init()
     controller.add(PlayerMessages(self), name: "player")
     webView.navigationDelegate = self

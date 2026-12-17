@@ -88,6 +88,41 @@ struct ArrangeDrag: Codable, Transferable {
   }
 }
 
+#if os(macOS)
+/// What a drop area on All channels can be given on the Mac: something being arranged, or a link
+/// from elsewhere, which is the window's to save. The link itself is read by `LinkHover`.
+private struct ArrangeOrLink: Transferable {
+  var arrange: ArrangeDrag?
+
+  static var transferRepresentation: some TransferRepresentation {
+    DataRepresentation(importedContentType: .stashArrange) { data in
+      ArrangeOrLink(arrange: try JSONDecoder().decode(ArrangeDrag.self, from: data))
+    }
+    DataRepresentation(importedContentType: .url) { _ in ArrangeOrLink() }
+    DataRepresentation(importedContentType: .fileURL) { _ in ArrangeOrLink() }
+    DataRepresentation(importedContentType: .plainText) { _ in ArrangeOrLink() }
+  }
+}
+#endif
+
+extension View {
+  /// A drop area for arranging channels and collections. On the Mac it also passes a dropped
+  /// link on to the window, as the drop area underneath never hears about it.
+  func arrangeDrop(_ area: String, action: @escaping ([ArrangeDrag]) -> Bool, isTargeted: @escaping (Bool) -> Void) -> some View {
+    #if os(macOS)
+    dropDestination(for: ArrangeOrLink.self) { items, _ in
+      let arranged = items.compactMap(\.arrange)
+      return arranged.isEmpty ? LinkHover.isLink && LinkHover.shared.drop() : action(arranged)
+    } isTargeted: { isOver in
+      LinkHover.shared.track(area, isOver)
+      if !isOver || !LinkHover.isLink { isTargeted(isOver) }
+    }
+    #else
+    dropDestination(for: ArrangeDrag.self) { items, _ in action(items) } isTargeted: { isTargeted($0) }
+    #endif
+  }
+}
+
 extension UTType {
   static let stashArrange = UTType(exportedAs: "com.nigeldunckley.stash.arrange")
 }

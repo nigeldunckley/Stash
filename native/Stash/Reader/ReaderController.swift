@@ -57,7 +57,11 @@ final class ReaderController: NSObject {
     // Listen: sentences, and the mark on the one being read.
     controller.addUserScript(WKUserScript(source: ListenScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     config.userContentController = controller
+    #if os(macOS)
+    webView = WindowLinksWebView(frame: .zero, configuration: config)
+    #else
     webView = WKWebView(frame: .zero, configuration: config)
+    #endif
     super.init()
 
     let proxy = MessageProxy(self)
