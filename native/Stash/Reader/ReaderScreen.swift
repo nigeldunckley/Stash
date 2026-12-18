@@ -321,29 +321,15 @@ struct ReaderScreen: View {
 
   private func article(_ reader: ReaderController) -> some View {
     ReaderWebView(webView: reader.webView)
+      // iPhone: the page runs on under the bottom bar, as in Safari, and the web view insets its
+      // own scrolling for it. Hiding the bar as you read on then leaves the page the same size,
+      // rather than resizing it (and reflowing the article) in the middle of a scroll.
+      .ignoresSafeArea(.container, edges: phoneReadingBar && !listening ? .bottom : [])
       .opacity(reader.isReady ? 1 : 0)
       .animation(StashMotion.fade, value: reader.isReady)
       .overlay { placeholder(reader) }
-      .overlay(alignment: .top) {
-        GeometryReader { geometry in
-          Rectangle()
-            .fill(Color.stAccent)
-            .frame(width: geometry.size.width * reader.progress, height: 2)
-          #if os(iOS)
-          // A notch where each section starts.
-          if let marks = reader.sections?.marks, (reader.sections?.count ?? 0) > 1 {
-            ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
-              Rectangle()
-                .fill(Color.stMuted.opacity(0.6))
-                .frame(width: 1, height: 6)
-                .offset(x: geometry.size.width * min(max(mark, 0), 1))
-            }
-          }
-          #endif
-        }
-        .frame(height: 2)
-        .opacity(reader.isReady ? 1 : 0)
-      }
+      // Its own view, so the progress coming in as you scroll redraws the rail and nothing else.
+      .overlay(alignment: .top) { ReadingRail(reader: reader) }
       .safeAreaInset(edge: .bottom) {
         if let error = reader.actionError {
           HStack {
@@ -620,6 +606,33 @@ private struct InspectorIfWide<Panel: View>: ViewModifier {
     } else {
       content
     }
+  }
+}
+
+/// The thin bar along the top showing how far through you are, with a notch where each section
+/// starts on iPhone.
+private struct ReadingRail: View {
+  let reader: ReaderController
+
+  var body: some View {
+    GeometryReader { geometry in
+      Rectangle()
+        .fill(Color.stAccent)
+        .frame(width: geometry.size.width * reader.progress, height: 2)
+      #if os(iOS)
+      if let marks = reader.sections?.marks, (reader.sections?.count ?? 0) > 1 {
+        ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
+          Rectangle()
+            .fill(Color.stMuted.opacity(0.6))
+            .frame(width: 1, height: 6)
+            .offset(x: geometry.size.width * min(max(mark, 0), 1))
+        }
+      }
+      #endif
+    }
+    .frame(height: 2)
+    .opacity(reader.isReady ? 1 : 0)
+    .allowsHitTesting(false)
   }
 }
 

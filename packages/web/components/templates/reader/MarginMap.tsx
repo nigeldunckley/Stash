@@ -1,6 +1,7 @@
 import {
   MouseEvent as ReactMouseEvent,
   MutableRefObject,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -778,6 +779,110 @@ type MarginMapProps = {
   saveTrail?: (input: { id: string; trail: string }) => Promise<boolean>
 }
 
+type MapLine = { y: number; w: number; x: number; heading?: boolean }
+
+type MapDrawingProps = {
+  lines: MapLine[]
+  shape: Shape
+  scale: number
+  height: number
+  color: string
+  headingColor: string
+  read: boolean
+}
+
+// The article drawn small: a line for each line of text, pictures, embeds
+// and highlight ticks. It only changes when the article does.
+const MapDrawing = memo(function MapDrawing({
+  lines,
+  shape,
+  scale,
+  height,
+  color,
+  headingColor,
+  read,
+}: MapDrawingProps): JSX.Element {
+  return (
+    <Lines width="100%" height={height} aria-hidden="true">
+      {lines.map((line, index) => (
+        <rect
+          key={index}
+          x={`${line.x}`}
+          y={line.y}
+          width={`${line.w - line.x}%`}
+          height={line.heading ? 2 : 1}
+          fill={line.heading ? headingColor : color}
+        />
+      ))}
+      {shape.blocks.map((block, index) => {
+        if (block.kind != 'picture' && block.kind != 'embed') return null
+        const y = block.top * scale
+        const h = Math.max(2, block.height * scale - 1)
+        const w = `${Math.round((block.width ?? 1) * 100)}%`
+        if (block.kind == 'picture' && block.src) {
+          return (
+            <image
+              key={`p${index}`}
+              href={block.src}
+              x="0"
+              y={y}
+              width={w}
+              height={h}
+              preserveAspectRatio="xMidYMid slice"
+              style={
+                read ? undefined : { filter: 'grayscale(1)', opacity: 0.35 }
+              }
+            />
+          )
+        }
+        return (
+          <g key={`p${index}`}>
+            <rect
+              x="0"
+              y={y}
+              width={w}
+              height={h}
+              rx="1"
+              fill={color}
+              opacity="0.6"
+            />
+            {block.kind == 'embed' && h >= 8 && (
+              // A small play mark for videos and embeds.
+              <svg x="44%" y={y + h / 2 - 3} overflow="visible">
+                <path d="M 0 0 l 5 3 l -5 3 z" fill={headingColor} />
+              </svg>
+            )}
+          </g>
+        )
+      })}
+      {shape.highlights.map((highlight) =>
+        highlight.hasNote ? (
+          // With a note: an open tick.
+          <rect
+            key={highlight.id}
+            x="0.5"
+            y={highlight.top * scale - 0.5}
+            width="98%"
+            height="3"
+            fill="none"
+            stroke="var(--colors-stAccent)"
+            strokeWidth="1"
+          />
+        ) : (
+          <rect
+            key={highlight.id}
+            x="0"
+            y={highlight.top * scale}
+            width="100%"
+            height="2"
+            fill="var(--colors-stAccent)"
+          />
+        )
+      )}
+    </Lines>
+  )
+})
+
 export function MarginMap(props: MarginMapProps): JSX.Element | null {
   const [shape, setShape] = useState<Shape | undefined>()
   const [mode, setMode] = useState<'wide' | 'phone' | 'none'>('none')
@@ -851,14 +956,26 @@ export function MarginMap(props: MarginMapProps): JSX.Element | null {
     if (!measured) return
     let last = { y: window.scrollY, at: performance.now() }
     let sleep = 0
+    let frame = 0
+    // Scroll events can come faster than the screen draws: read the scroll
+    // once a frame, so the map redraws at most once a frame too.
     const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(follow)
+    }
+    const follow = () => {
+      frame = 0
       const root = props.contentRef.current
       if (!root) return
-      setScroll({
-        y: window.scrollY,
+      const next = {
+        y: Math.round(window.scrollY),
         view: window.innerHeight,
-        top: root.getBoundingClientRect().top + window.scrollY,
-      })
+        top: Math.round(root.getBoundingClientRect().top + window.scrollY),
+      }
+      setScroll((now) =>
+        now.y == next.y && now.view == next.view && now.top == next.top
+          ? now
+          : next
+      )
       if (mode == 'phone') {
         const now = performance.now()
         const speed = Math.abs(window.scrollY - last.y) / (now - last.at || 1)
@@ -872,10 +989,11 @@ export function MarginMap(props: MarginMapProps): JSX.Element | null {
         }
       }
     }
-    onScroll()
+    follow()
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       clearTimeout(sleep)
+      cancelAnimationFrame(frame)
       window.removeEventListener('scroll', onScroll)
     }
   }, [mode, props.contentRef, measured])
@@ -1180,7 +1298,7 @@ export function MarginMap(props: MarginMapProps): JSX.Element | null {
 
   const lines = useMemo(() => {
     if (!shape) return []
-    const out: { y: number; w: number; x: number; heading?: boolean }[] = []
+    const out: MapLine[] = []
     shape.blocks.forEach((block, index) => {
       if (block.kind == 'picture' || block.kind == 'embed') return
       const y = block.top * scale
@@ -1503,91 +1621,18 @@ export function MarginMap(props: MarginMapProps): JSX.Element | null {
   }
 
   // The map, drawn twice: faint for what's ahead, darker (and pictures in
-  // colour) for what you've read.
-  const draw = (color: string, headingColor: string, read: boolean) => (
-    <Lines width="100%" height={height} aria-hidden="true">
-      {lines.map((line, index) => (
-        <rect
-          key={index}
-          x={`${line.x}`}
-          y={line.y}
-          width={`${line.w - line.x}%`}
-          height={line.heading ? 2 : 1}
-          fill={line.heading ? headingColor : color}
-        />
-      ))}
-      {shape.blocks.map((block, index) => {
-        if (block.kind != 'picture' && block.kind != 'embed') return null
-        const y = block.top * scale
-        const h = Math.max(2, block.height * scale - 1)
-        const w = `${Math.round((block.width ?? 1) * 100)}%`
-        if (block.kind == 'picture' && block.src) {
-          return (
-            <image
-              key={`p${index}`}
-              href={block.src}
-              x="0"
-              y={y}
-              width={w}
-              height={h}
-              preserveAspectRatio="xMidYMid slice"
-              style={
-                read ? undefined : { filter: 'grayscale(1)', opacity: 0.35 }
-              }
-            />
-          )
-        }
-        return (
-          <g key={`p${index}`}>
-            <rect
-              x="0"
-              y={y}
-              width={w}
-              height={h}
-              rx="1"
-              fill={color}
-              opacity="0.6"
-            />
-            {block.kind == 'embed' && h >= 8 && (
-              // A small play mark for videos and embeds.
-              <svg x="44%" y={y + h / 2 - 3} overflow="visible">
-                <path d="M 0 0 l 5 3 l -5 3 z" fill={headingColor} />
-              </svg>
-            )}
-          </g>
-        )
-      })}
-      {shape.highlights.map((highlight) =>
-        highlight.hasNote ? (
-          // With a note: an open tick.
-          <rect
-            key={highlight.id}
-            x="0.5"
-            y={highlight.top * scale - 0.5}
-            width="98%"
-            height="3"
-            fill="none"
-            stroke="var(--colors-stAccent)"
-            strokeWidth="1"
-          />
-        ) : (
-          <rect
-            key={highlight.id}
-            x="0"
-            y={highlight.top * scale}
-            width="100%"
-            height="2"
-            fill="var(--colors-stAccent)"
-          />
-        )
-      )}
-    </Lines>
-  )
-
-  const readDrawing = draw(
-    'color-mix(in srgb, var(--font-color) 42%, transparent)',
-    'var(--font-color)',
-    true
+  // colour) for what you've read. Both are memoised, so scrolling only
+  // moves the bracket and the read parts rather than redrawing every line.
+  const readDrawing = (
+    <MapDrawing
+      lines={lines}
+      shape={shape}
+      scale={scale}
+      height={height}
+      color="color-mix(in srgb, var(--font-color) 42%, transparent)"
+      headingColor="var(--font-color)"
+      read={true}
+    />
   )
   const hidden = mode == 'phone' && !awake && !drawer
   const minutesIn =
@@ -1686,11 +1731,15 @@ export function MarginMap(props: MarginMapProps): JSX.Element | null {
           }}
           onMouseLeave={() => setHover(undefined)}
         >
-          {draw(
-            'color-mix(in srgb, var(--font-color) 16%, transparent)',
-            'color-mix(in srgb, var(--font-color) 40%, transparent)',
-            false
-          )}
+          <MapDrawing
+            lines={lines}
+            shape={shape}
+            scale={scale}
+            height={height}
+            color="color-mix(in srgb, var(--font-color) 16%, transparent)"
+            headingColor="color-mix(in srgb, var(--font-color) 40%, transparent)"
+            read={false}
+          />
           {readRanges.map(([start, end]) => {
             const top = (start / STEPS) * height
             const bottom = ((end + 1) / STEPS) * height

@@ -18,10 +18,25 @@ final class LibraryChanges {
   func beginRemoval(_ id: String) -> Bool { pendingRemovals.insert(id).inserted }
   func endRemoval(_ id: String) { pendingRemovals.remove(id) }
 
-  func publishProgress() {
+  @ObservationIgnored private var lastProgress = ContinuousClock.now
+
+  /// Progress changed: the lists catch up a little later, rather than reloading every time.
+  /// `whileReading` waits until the progress has stopped changing for a few seconds (you've
+  /// stopped scrolling), so lists don't reload beside or behind an article mid-scroll; it still
+  /// catches up within a minute of reading on.
+  func publishProgress(whileReading: Bool = false) {
+    lastProgress = .now
     guard progressUpdate == nil else { return }
+    let started = ContinuousClock.now
     progressUpdate = Task {
-      try? await Task.sleep(for: .seconds(10))
+      if whileReading {
+        while !Task.isCancelled {
+          try? await Task.sleep(for: .seconds(1))
+          if lastProgress.duration(to: .now) >= .seconds(5) || started.duration(to: .now) >= .seconds(60) { break }
+        }
+      } else {
+        try? await Task.sleep(for: .seconds(10))
+      }
       guard !Task.isCancelled else { return }
       progressUpdate = nil
       publish()

@@ -180,7 +180,7 @@ final class ReaderController: NSObject {
         if ReaderBridge.isQuiet(action) {
           // Nothing in the lists changed, and the banner belongs to the other actions.
         } else if action == "articleReadingProgress" {
-          LibraryChanges.shared.publishProgress()
+          LibraryChanges.shared.publishProgress(whileReading: true)
         } else {
           LibraryChanges.shared.publish()
         }
