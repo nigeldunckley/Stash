@@ -14,12 +14,18 @@ struct ItemRow: View {
   var divider = true
 
   @Environment(\.dynamicTypeSize) private var typeSize
-  @State private var width: CGFloat = 600
+  #if os(macOS)
+  /// Whether the row measured narrow, once it's been laid out.
+  @State private var narrow: Bool?
+  /// The list's width, when it says, so a row is laid out right the first time rather than
+  /// laid out wide and then again compact as it scrolls in (which makes lazy lists jump).
+  @Environment(\.rowWidthHint) private var widthHint
+  #endif
 
   /// Narrow enough that the side-by-side layout would cut everything off.
   private var compact: Bool {
     #if os(macOS)
-    width < 520
+    narrow ?? ((widthHint ?? 600) < 520)
     #else
     typeSize.isAccessibilitySize
     #endif
@@ -71,7 +77,7 @@ struct ItemRow: View {
 
         Group {
           if let imageURL = item.imageURL {
-            FadeImage(url: imageURL)
+            FadeImage(url: imageURL, maxPixels: 320)
           } else {
             TypeCover(item: item)
           }
@@ -84,7 +90,10 @@ struct ItemRow: View {
       }
     }
     .momentSource(item)
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    #if os(macOS)
+    // Only the Mac lays rows out by width; iPhone and iPad go by text size alone.
+    .onGeometryChange(for: Bool.self) { $0.size.width < 520 } action: { narrow = $0 }
+    #endif
   }
 
   /// The feed's summary of the article, as the web shows under each row; videos have none.
@@ -118,16 +127,18 @@ struct ItemRow: View {
   }
 }
 
+extension EnvironmentValues {
+  /// How wide the rows of the list around are, roughly (see `ItemRow`).
+  @Entry var rowWidthHint: CGFloat?
+}
+
 struct SiteIcon: View {
   let url: URL?
   var size: CGFloat = 14
 
   var body: some View {
-    AsyncImage(url: url) { image in
-      image.resizable().scaledToFit()
-    } placeholder: {
-      RoundedRectangle(cornerRadius: size > 16 ? 4 : 3).fill(Color.stSunken)
-    }
+    // Cached, unlike AsyncImage, so icons don't load again each time a row scrolls into view.
+    FadeImage(url: url, contentMode: .fit, maxPixels: 96)
     .frame(width: size, height: size)
     .clipShape(RoundedRectangle(cornerRadius: size > 16 ? 4 : 3))
   }

@@ -72,6 +72,7 @@ struct ItemListView<Tools: View>: View {
       let width = split || readerFocus ? min(max(listWidth, 300), min(420, geometry.size.width - 420)) : geometry.size.width
       HStack(spacing: 0) {
         macList
+          .environment(\.rowWidthHint, width - 40)
           .frame(width: width)
           .transaction { $0.animation = nil }
           .frame(width: showList ? width : 0, alignment: .leading)

@@ -37,7 +37,8 @@ final class ItemList {
   /// When items that turned up while the list was open arrived, for the Wire's typing-in.
   private(set) var arrivals: [String: Date] = [:]
 
-  var visibleItems: [LibraryItem] { items.filter { !removed.contains($0.id) } }
+  /// Rows ask for this as they're drawn, so it's free when nothing has been taken away.
+  var visibleItems: [LibraryItem] { removed.isEmpty ? items : items.filter { !removed.contains($0.id) } }
 
   func load(_ query: String) async {
     guard query != loadedQuery || items.isEmpty else { return }

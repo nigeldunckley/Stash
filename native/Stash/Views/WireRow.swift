@@ -12,7 +12,12 @@ struct WireRow: View {
   var selected = false
 
   @State private var typed: Int?
-  @State private var width: CGFloat = 600
+  #if os(macOS)
+  /// Measured narrow (stacked) or not; until then, the list's width decides (see `ItemRow`).
+  @State private var narrow: Bool?
+  @Environment(\.rowWidthHint) private var widthHint
+  private var stacks: Bool { narrow ?? ((widthHint ?? 600) < 520) }
+  #endif
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var source: String { (subscriptionName ?? item.source).uppercased() }
@@ -36,14 +41,16 @@ struct WireRow: View {
     .overlay(alignment: .bottom) { Rectangle().fill(Color.stLine).frame(height: 1) }
     .contentShape(Rectangle())
     .momentSource(item)
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    #if os(macOS)
+    .onGeometryChange(for: Bool.self) { $0.size.width < 520 } action: { narrow = $0 }
+    #endif
     .task(id: arrived) { await typeIn() }
   }
 
   @ViewBuilder
   private var content: some View {
     #if os(macOS)
-    if width < 520 { stacked } else { wide }
+    if stacks { stacked } else { wide }
     #else
     stacked
     #endif

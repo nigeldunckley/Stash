@@ -148,16 +148,22 @@ private struct MomentSource<Content: View>: View {
   let item: LibraryItem
   let content: Content
   @Environment(\.isActivePage) private var isActivePage
-  @State private var frame: CGRect?
+  /// Where the row is. Held in a box rather than as state: it changes every frame while the
+  /// list scrolls, and changing state would redraw every row on screen every frame.
+  @State private var place = Place()
+
+  private final class Place {
+    var frame: CGRect?
+  }
 
   var body: some View {
     content
       .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { value in
-        frame = value
+        place.frame = value
         if isActivePage { Moments.shared.rowFrames[item.id] = value }
       }
       .onChange(of: isActivePage) { _, active in
-        if !active { forget() } else if let frame { Moments.shared.rowFrames[item.id] = frame }
+        if !active { forget() } else if let frame = place.frame { Moments.shared.rowFrames[item.id] = frame }
       }
       .onDisappear(perform: forget)
       // Put back by Undo: hidden while its card flies back into this place.
@@ -167,7 +173,7 @@ private struct MomentSource<Content: View>: View {
   /// Forgets this row's place, unless another copy of the item (on the page in front) has
   /// since recorded its own.
   private func forget() {
-    if Moments.shared.rowFrames[item.id] == frame { Moments.shared.rowFrames[item.id] = nil }
+    if Moments.shared.rowFrames[item.id] == place.frame { Moments.shared.rowFrames[item.id] = nil }
   }
 }
 

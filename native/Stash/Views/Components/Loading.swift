@@ -7,9 +7,25 @@ struct FadeImage: View {
   let url: URL?
   var fallback: URL?
   var contentMode: ContentMode = .fill
+  /// The most pixels across to decode. Thumbnails ask for a few hundred, so scrolling a list
+  /// doesn't decode and upload 1,600-pixel pictures for 88-point covers.
+  var maxPixels: Int = 1600
 
   @State private var image: Image?
   @State private var loaded: URL?
+
+  init(url: URL?, fallback: URL? = nil, contentMode: ContentMode = .fill, maxPixels: Int = 1600) {
+    self.url = url
+    self.fallback = fallback
+    self.contentMode = contentMode
+    self.maxPixels = maxPixels
+    // A picture already decoded shows straight away, so a row scrolled back into view doesn't
+    // flash grey and fade it in again.
+    if let url, let cached = PictureCache.picture(for: url, maxPixels: maxPixels) {
+      _image = State(initialValue: Image(decorative: cached, scale: 1))
+      _loaded = State(initialValue: url)
+    }
+  }
 
   var body: some View {
     ZStack {
@@ -32,12 +48,18 @@ struct FadeImage: View {
   private func load() async {
     guard loaded != url || image == nil else { return }
     if loaded != url { image = nil }
+    if let url, let cached = PictureCache.picture(for: url, maxPixels: maxPixels) {
+      image = Image(decorative: cached, scale: 1)
+      loaded = url
+      return
+    }
     var candidates = [url].compactMap { $0 }
     if let fallback, fallback != url { candidates.append(fallback) }
     for candidate in candidates {
       guard let (data, response) = try? await Self.session.data(from: candidate) else { continue }
       if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { continue }
-      guard let picture = await Self.decode(data) else { continue }
+      guard let picture = await Self.decode(data, maxPixels: maxPixels) else { continue }
+      if let url { PictureCache.store(picture, for: url, maxPixels: maxPixels) }
       let next = Image(decorative: picture, scale: 1)
       guard !Task.isCancelled else { return }
       withAnimation(.easeOut(duration: 0.25)) { image = next }
@@ -46,19 +68,44 @@ struct FadeImage: View {
     }
   }
 
-  /// Decodes the picture away from the main thread, scaled down to at most 1,600 pixels across,
+  /// Decodes the picture away from the main thread, scaled down to at most `maxPixels` across,
   /// so big header images don't stutter lists or fill memory.
-  private nonisolated static func decode(_ data: Data) async -> CGImage? {
+  private nonisolated static func decode(_ data: Data, maxPixels: Int) async -> CGImage? {
     await Task.detached(priority: .userInitiated) {
       guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
       let options: [CFString: Any] = [
         kCGImageSourceCreateThumbnailFromImageAlways: true,
         kCGImageSourceCreateThumbnailWithTransform: true,
         kCGImageSourceShouldCacheImmediately: true,
-        kCGImageSourceThumbnailMaxPixelSize: 1600,
+        kCGImageSourceThumbnailMaxPixelSize: maxPixels,
       ]
       return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }.value
+  }
+}
+
+/// Decoded pictures, kept in memory (and let go of when memory runs short) so lists that scroll
+/// rows away and back don't fetch and decode them again.
+enum PictureCache {
+  private final class Entry {
+    let picture: CGImage
+    init(_ picture: CGImage) { self.picture = picture }
+  }
+
+  private nonisolated(unsafe) static let cache: NSCache<NSString, Entry> = {
+    let cache = NSCache<NSString, Entry>()
+    cache.totalCostLimit = 96 << 20
+    return cache
+  }()
+
+  private static func key(_ url: URL, _ maxPixels: Int) -> NSString { "\(maxPixels) \(url.absoluteString)" as NSString }
+
+  static func picture(for url: URL, maxPixels: Int) -> CGImage? {
+    cache.object(forKey: key(url, maxPixels))?.picture
+  }
+
+  static func store(_ picture: CGImage, for url: URL, maxPixels: Int) {
+    cache.setObject(Entry(picture), forKey: key(url, maxPixels), cost: picture.bytesPerRow * picture.height)
   }
 }
 
